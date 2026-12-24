@@ -27,6 +27,7 @@ import {
   Vector2,
   Vector3,
   WebGLCubeRenderTarget,
+  type WebGLRenderTarget,
   WebGLRenderer,
 } from 'three';
 import { loader } from '../aircraft/hangar';
@@ -165,6 +166,7 @@ export class CabinView {
   private aside = 0;
   private gone = false;
   private reflected = false;
+  private reflection: WebGLRenderTarget | undefined;
   /** The World draws first and asks for the eye. Then this follows in the same frame. */
   private led = false;
   private shadowAt = new Vector3(1e9, 0, 0);
@@ -699,23 +701,29 @@ export class CabinView {
     eye.update(this.renderer, this.scene);
     this.sky.visible = visible;
     const maker = new PMREMGenerator(this.renderer);
-    this.scene.environment = maker.fromCubemap(target.texture).texture;
+    this.reflection = maker.fromCubemap(target.texture);
+    this.scene.environment = this.reflection.texture;
     maker.dispose();
     target.dispose();
   }
 
   get state() {
-    return { shown: this.shown, place: this.place?.kind, eye: { ...this.body }, look: { ...this.look }, ...this.renderer.info.render };
+    return { shown: this.shown, place: this.place?.kind, eye: { ...this.body }, look: { ...this.look }, ...this.renderer.info.render, ...this.renderer.info.memory, programs: this.renderer.info.programs?.length };
   }
 
   /** Everything that belonged to the last room only. */
   private clear() {
     this.room?.traverse((part) => {
+      if (!(part instanceof Mesh)) return;
       if (part instanceof InstancedMesh) part.dispose();
-      else if (part instanceof Mesh && part.geometry.userData.own) part.geometry.dispose();
+      // The points themselves stay in `files`, and go to the graphics card again when they are needed.
+      part.geometry.dispose();
+      (part.material as MeshStandardMaterial).dispose();
     });
     for (const [name, display] of Object.entries(this.displays)) if (name !== 'screen') display.texture.dispose();
-    this.scene.environment?.dispose();
+    this.reflection?.dispose();
+    this.reflection = undefined;
+    this.scene.environment = null;
     this.chunks = [];
     this.blinds = [];
   }

@@ -38,6 +38,10 @@ case "$1" in
     # These machines have no graphics card. The Earth may take its time.
     sleep 45
     screencapture -x look/later.png
+    # Once more as the app in front: macOS spares those behind.
+    open -a /Applications/AeroFlow.app; sleep 15
+    screencapture -x look/front.png
+    cat look/output.txt
     pgrep -l aeroflow
     pkill aeroflow
     ;;

@@ -88,6 +88,10 @@ export class Earth {
   private followed: Point | undefined;
   private gone = false;
   private asleep = false;
+  /** The largest pictures that this computer takes. */
+  private most = 8192;
+  private loadedAt = -1e9;
+  private pictures = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -141,12 +145,25 @@ export class Earth {
     this.stars.visible = options.stars;
     this.scene.add(this.stars, new Mesh(new SphereGeometry(1.3, 96, 48), this.glow), globe);
     void this.load(globe);
+    // The system can take the graphics card away: after sleep, a new driver, or for want of memory. When it gives
+    // it back, the pictures have to be loaded again, and smaller if they had only just been loaded.
+    canvas.addEventListener('webglcontextlost', () => {
+      if (this.gone) return;
+      const soon = performance.now() - this.loadedAt < 60_000;
+      if (soon) this.most /= 2;
+      note('warn', `The graphics card was taken away${soon ? `. Pictures of ${this.most} will do` : ''}.`);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (this.gone) return;
+      globe.visible = false;
+      void this.load(globe);
+    });
     document.addEventListener('visibilitychange', this.wake);
     this.wake();
   }
 
   private async load(globe: Mesh) {
-    const largest = Math.min(this.quality.texture, this.renderer.capabilities.maxTextureSize);
+    const largest = Math.min(this.quality.texture, this.most, this.renderer.capabilities.maxTextureSize);
     const pictures = {
       dayMap: ['day.webp', 8192],
       lightMap: ['lights.webp', 8192],
@@ -193,8 +210,24 @@ export class Earth {
     note('info', `The Earth is there. Graphics: ${card ? this.renderer.getContext().getParameter(card.UNMASKED_RENDERER_WEBGL) : 'unknown'}, pictures up to ${capabilities.maxTextureSize}`);
     globe.visible = true;
     this.stale = true;
+    this.loadedAt = performance.now();
     this.wake();
     this.ready();
+    setTimeout(() => this.look(), 5000);
+  }
+
+  /** Says in the journal what is really on the screen. A blank picture gives no error. */
+  private look() {
+    if (this.gone) return;
+    const gl = this.renderer.getContext();
+    this.renderer.render(this.scene, this.camera);
+    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    const colors = [0.3, 0.5, 0.7].map((share) => {
+      const point = new Uint8Array(4);
+      gl.readPixels(Math.floor(width * share), Math.floor(height * 0.5), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, point);
+      return point.join(' ');
+    });
+    note('info', `Drew the Earth ${this.pictures} times at ${width} x ${height}. Colors across it: ${colors.join(', ')}. ${gl.isContextLost() ? 'The card is gone. ' : ''}${document.hidden ? 'Hidden. ' : ''}${this.asleep ? 'Asleep.' : ''}`);
   }
 
   set(options: Omit<EarthOptions, 'quality'>) {
@@ -331,6 +364,7 @@ export class Earth {
     this.camera.setViewOffset(size.x, size.y, (-x * size.x) / 2, (y * size.y) / 2, size.x, size.y);
     this.route?.setWidth(distance - 1);
     this.renderer.render(this.scene, this.camera);
+    this.pictures++;
   }
 
   dispose() {

@@ -9,7 +9,7 @@ src                    The interface: React and TypeScript.
   theme/               Themes and the contrast rules.
   data/                Airports, airlines and aircraft, with their sources.
   flight/              Routes, stages and the flight being planned. No React.
-  glass/               The lens.
+  glass/               The lens, springs, the flowing drop (flow.tsx), bars (toolbar.tsx) and touch.
   earth/               The 3D Earth. Knows nothing about sessions or React.
   world/               The Earth up close, the aircraft in it, and the cameras.
   aircraft/            Models, airline colors, and the hangar of the library.
@@ -87,8 +87,12 @@ The Earth starts above the user's time zone. AeroFlow never asks for a location.
 
 ## Aircraft and cabins
 
-Every model is made by a script in `tools/blender`, from published dimensions, so it can be made again.
-Blender path traces the light and bakes it into vertex colors.
+Aircraft come from open models by the scripts in `tools/aircraft`, and cabins from `tools/blender`. Both can be
+made again. Blender path traces the light of cabins and bakes it into vertex colors.
+
+- **Surfaces of aircraft** are worked out per pixel in `aircraft/skin.ts`, one shader for three.js and CesiumJS:
+  metal, joints, waves in the sheets, fans, windows and grime. `tools/aircraft/spots.py` measured where engines,
+  wing tips and lamps are. No pictures are needed for it, so it adds nothing to the size of the app.
 
 - **Three layers of light.** Each point of a cabin stores how much light it gets from the lamps, from the
   windows and from the mood lighting, with all reflections. `cabin/materials.ts` mixes them, so the light can
@@ -99,6 +103,12 @@ Blender path traces the light and bakes it into vertex colors.
   drawn by CesiumJS in the same frame, from the same eye: `CabinView.lead` tells `World` where to look from.
   The aircraft outside leaves out its hull then, but keeps its wings.
 - **Paint.** Liveries only change colors in the description of a model. Shapes and files are shared.
+
+## Glass
+
+The lens and most of its behavior come from Sorty (MIT, same author). `Glass` is a pane, and `Drop` something that
+moves over labels. `Flow` marks one of several, `Toolbar` follows the pointer. How clear a pane is depends on what is
+written on it (`holds`), and theme tests check every combination over black and white.
 
 ## Radar
 

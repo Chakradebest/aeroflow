@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 (24 December 2026)
+
+- Liquid glass as in Sorty: a drop flows to what you choose, bars and switches give way, menus open as glass, and the
+  rims bend light. Seven settings and four kinds of glass
+- Soft water and singing bowl sounds for touches, chimes for the flight, and paper in the air when you land
+- 25 more themes, each light and dark, and 24 app icons, also on the taskbar and in Start
+- Flat map: straight down, with the route and your aircraft. Five colors for the Earth, among them mono and midnight
+- Richer colors and light on the maps, and less waiting for them
+- Aircraft with bare metal, turning fans, joints, lamps and shadows, worked out per pixel
+- Buildings with five kinds of facade, balconies, shops, and walls and equipment on the roofs
+- The stub of the boarding pass is torn off by hand. The buttons still work
+- Surprise destinations that stay a secret until you land, and a membership card
+
 ## 1.0.1 (24 December 2026)
 
 - The Earth comes back by itself after the graphics card was reset, for example after sleep

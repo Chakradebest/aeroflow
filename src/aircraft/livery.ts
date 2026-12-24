@@ -3,6 +3,7 @@
  * photographs: the colors as worn, without names and emblems, because those are trademarks.
  */
 import PAINTS from './paints.json';
+import { KINDS, TRACE } from './skin';
 
 /** Airlines whose colors a model is painted in. */
 export const paintsOf = (model: string): readonly string[] => (PAINTS as Record<string, string[]>)[model] ?? [];
@@ -47,6 +48,9 @@ export function paint(model: ArrayBuffer, pictures: [ArrayBuffer, ArrayBuffer], 
   for (const list of ['extensionsUsed', 'extensionsRequired']) gltf[list] = [...new Set([...(gltf[list] ?? []), 'EXT_texture_webp'])];
   for (const material of gltf.materials ?? []) {
     const index = ['hull', 'parts'].indexOf(material.name);
+    // skin.ts reads this back, because a shader doesn't see names.
+    const kind = (KINDS as readonly string[]).indexOf(material.name);
+    material.emissiveFactor = [Math.max(kind, 0) * TRACE + TRACE / 2, 0, 0];
     if (index >= 0)
       material.pbrMetallicRoughness = { ...material.pbrMetallicRoughness, baseColorFactor: [1, 1, 1, 1], baseColorTexture: { index } };
   }

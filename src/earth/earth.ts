@@ -24,9 +24,10 @@ import {
   Texture,
   Vector2,
   Vector3,
+  Vector4,
   WebGLRenderer,
 } from 'three';
-import type { Preferences } from '../ipc';
+import type { Preferences, Tone } from '../ipc';
 import { airFragment, airVertex, surfaceFragment, surfaceVertex } from './shaders';
 import { RouteLine } from './route-line';
 import { subsolarPoint, toVector, wrap } from './sun';
@@ -50,6 +51,7 @@ export interface EarthOptions {
   turns: boolean;
   clouds: boolean;
   air: string;
+  tone: Tone;
   stars: boolean;
 }
 
@@ -59,6 +61,15 @@ const QUALITY = {
   high: { pixels: 1.5, texture: 8192, segments: 192, antialias: true },
   ultra: { pixels: 3, texture: 8192, segments: 256, antialias: true },
 } as const;
+
+/** A hue and how much of it. Below zero: stronger colors. */
+const TONES: Record<Tone, [number, number, number, number]> = {
+  natural: [1, 1, 1, 0],
+  vivid: [1, 1, 1, -0.32],
+  mono: [1.08, 1.08, 1.08, 1],
+  midnight: [0.42, 0.72, 1.5, 0.92],
+  vintage: [1.28, 1.02, 0.7, 0.86],
+};
 
 /** Degrees per second. Slow enough to notice only when looking twice. */
 const TURN = 0.35;
@@ -71,6 +82,7 @@ export class Earth {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(30, 1, 0.05, 60);
+  private readonly tone = { value: new Vector4(1, 1, 1, 0) };
   private readonly sun = new Vector3();
   private readonly surface: ShaderMaterial;
   private readonly glow: ShaderMaterial;
@@ -125,12 +137,13 @@ export class Earth {
         drift: { value: 0 },
         sun: { value: this.sun },
         air: { value: air },
+        tone: this.tone,
       },
     });
     this.glow = new ShaderMaterial({
       vertexShader: airVertex,
       fragmentShader: airFragment,
-      uniforms: { sun: { value: this.sun }, air: { value: air } },
+      uniforms: { sun: { value: this.sun }, air: { value: air }, tone: this.tone },
       side: BackSide,
       transparent: true,
       blending: CustomBlending,
@@ -233,6 +246,7 @@ export class Earth {
   set(options: Omit<EarthOptions, 'quality'>) {
     this.options = { ...this.options, ...options };
     (this.surface.uniforms.air as { value: Color }).value.set(options.air);
+    this.tone.value.set(...TONES[options.tone]);
     (this.surface.uniforms.cloudy as { value: number }).value = options.clouds ? 1 : 0;
     this.stars.visible = options.stars;
     this.stale = true;

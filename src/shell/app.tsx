@@ -17,6 +17,7 @@ import { SettingsScreen } from '../screens/settings';
 import { SoundScreen } from '../screens/sound';
 import { StatisticsScreen } from '../screens/statistics';
 import { useFlightSound } from '../sound/use-flight-sound';
+import { useMoments } from './moments';
 import { immerse, isImmersed, LeaveFullscreen } from './fullscreen';
 import { Navigation, SCREENS } from './navigation';
 import { TitleBar } from './title-bar';
@@ -43,6 +44,7 @@ function onKey(event: KeyboardEvent) {
 export function App() {
   const screen = useScreen();
   useFlightSound();
+  useMoments();
   useEffect(() => {
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);

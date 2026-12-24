@@ -9,6 +9,8 @@ const SHADER = /* glsl */ `
   uniform sampler2D colorTexture;
   uniform sampler2D depthTexture;
   uniform float night;
+  // Extra strength of color, and of light against dark.
+  uniform vec2 grade;
   // Nearest and farthest distance that the picture was drawn with.
   uniform vec2 reach;
   in vec2 v_textureCoordinates;
@@ -23,6 +25,15 @@ const SHADER = /* glsl */ `
     return away * average;
   }
 
+  vec3 graded(vec3 c) {
+    float gray = dot(c, vec3(0.3, 0.6, 0.1));
+    float strong = max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b);
+    // What has little color gains most, so skies and flags don't scream.
+    c = max(mix(vec3(gray), c, 1.0 + grade.x * (1.0 - strong)), 0.0);
+    vec3 bent = c * c * (3.0 - 2.0 * c);
+    return mix(c, bent, grade.y);
+  }
+
   void main() {
     vec4 color = texture(colorTexture, v_textureCoordinates);
     float depth = texture(depthTexture, v_textureCoordinates).r;
@@ -35,7 +46,7 @@ const SHADER = /* glsl */ `
     float height = czm_eyeHeight;
     // The sky brings its own light, and from space the globe has its own as well.
     if (depth >= 1.0 || height > 300000.0) {
-      out_FragColor = color;
+      out_FragColor = vec4(graded(clamp(color.rgb, 0.0, 1.0)), color.a);
       return;
     }
     vec3 ray = normalize(czm_inverseViewRotation * eye);
@@ -48,7 +59,7 @@ const SHADER = /* glsl */ `
     vec3 dark = vec3(0.035, 0.05, 0.09);
     color.rgb = mix(color.rgb, mix(blue, dark, night), clear * 0.85);
     color.rgb = mix(color.rgb, mix(white, dark, night), haze * 0.92);
-    out_FragColor = color;
+    out_FragColor = vec4(graded(clamp(color.rgb, 0.0, 1.0)), color.a);
   }
 `;
 
@@ -56,12 +67,13 @@ interface Frustums {
   _view?: { frustumCommandsList?: { near: number; far: number }[] };
 }
 
-export const air = (scene: Scene, night: () => number) =>
+export const air = (scene: Scene, night: () => number, grade: () => [number, number]) =>
   new PostProcessStage({
     name: 'aeroflow_air',
     fragmentShader: SHADER,
     uniforms: {
       night,
+      grade: () => new Cartesian2(...grade()),
       reach: () => {
         // Not described by Cesium: the slices of distance that it draws one after the other.
         const slices = (scene as unknown as Frustums)._view?.frustumCommandsList;

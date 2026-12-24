@@ -1,6 +1,7 @@
 import { Award } from 'lucide-react';
 import { Glass } from '../glass/glass';
 import { achievements } from '../lib/insights';
+import { ClubCard } from './club-card';
 import { change, usePreferences } from '../lib/state';
 import { useLog } from '../lib/use-log';
 
@@ -33,6 +34,7 @@ export function AchievementsScreen() {
         </button>
       </div>
       <div className="scroll">
+        <ClubCard log={log} />
         <ul>
           {reached.map(({ id, title, what, at }) => (
             <li key={id} data-reached="true">

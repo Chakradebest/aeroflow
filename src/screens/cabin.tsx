@@ -12,6 +12,7 @@ import { aircraftNamed, fullName } from '../data/aircraft';
 import { AIRLINES } from '../data/airlines';
 import { airlineOf, cabinName, edit } from '../flight/draft';
 import { Glass } from '../glass/glass';
+import { Toolbar } from '../glass/toolbar';
 import type { SeatWish } from '../ipc';
 import { open, setDraft, useDraft, useImmersed, useSession } from '../lib/state';
 import { FullscreenButton } from '../shell/fullscreen';
@@ -175,7 +176,7 @@ export function CabinScreen() {
           </p>
         </div>
       </Glass>
-      <Glass className="cabin-bar" role="toolbar" aria-label="View">
+      <Toolbar className="cabin-bar" label="View">
         <button type="button" className="button quiet" aria-pressed={way === 'seat'} onClick={() => setWay('seat')}>
           <Armchair />
           Sit
@@ -190,7 +191,7 @@ export function CabinScreen() {
         </button>
         <Comfort onChange={() => refresh((n) => n + 1)} />
         <FullscreenButton />
-      </Glass>
+      </Toolbar>
       <Glass className="cabin-facts">
         {way === 'cockpit' ? (
           <>

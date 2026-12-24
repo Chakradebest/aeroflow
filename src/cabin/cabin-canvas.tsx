@@ -1,4 +1,5 @@
 import { type PointerEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { goalOf } from '../flight/draft';
 import type { Flight, Session } from '../ipc';
 import { current, usePreferences } from '../lib/state';
 import { elapsedMs } from '../lib/time';
@@ -30,7 +31,7 @@ function factsOf(airline: string, flying: { flight: Flight; session: Session } |
   const climb = Math.max(-1, Math.min(1, (ahead.altitude - status.altitude) / 1500));
   const cruise = aircraftNamed(flight.aircraft.replace(/^(Airbus|Boeing) /, ''))?.cruiseKmh ?? 840;
   return {
-    from: flight.from.code, to: flight.to.code, fromCity: flight.from.city, toCity: flight.to.city,
+    from: flight.from.code, to: goalOf(flight).code, fromCity: flight.from.city, toCity: goalOf(flight).city,
     share, leftKm: Math.round(status.leftKm), left: total === null ? undefined : total - gone, paused: session.pausedAt !== null,
     altitude: status.altitude, speed: Math.round(cruise * (0.35 + 0.65 * Math.min(1, status.altitude / 9000))),
     heading: status.heading, climb, accent, ...sway,

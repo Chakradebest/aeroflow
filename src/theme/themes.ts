@@ -1,4 +1,5 @@
 import type { Preferences, ThemeName } from '../ipc';
+import { isPalette, type Look, lookOf, type PaletteName, paint, USUAL_LOOK } from './palettes';
 import { BLACK, contrast, format, mix, parse, type Rgb, readable, WHITE } from './color';
 
 interface ThemeSource {
@@ -15,7 +16,7 @@ interface ThemeSource {
   air: string;
 }
 
-export const THEMES: Record<Exclude<ThemeName, 'custom'>, ThemeSource> = {
+export const THEMES: Record<Exclude<ThemeName, 'custom' | PaletteName>, ThemeSource> = {
   darkGlass: {
     label: 'Dark Glass',
     light: false,
@@ -88,13 +89,13 @@ export const TONE = {
   light: { slope: 0.5, lift: 0.5 },
 } as const;
 
-/** Least opacity at which every text color can be read, whatever is behind the glass. */
-export function leastTint(theme: { light: boolean; tint: Rgb; texts: Rgb[] }): number {
+/** Least opacity at which every text color can be read, whatever is behind the glass. Icons need less than letters. */
+export function leastTint(theme: { light: boolean; tint: Rgb; texts: Rgb[] }, ratio = 4.5): number {
   const { slope, lift } = theme.light ? TONE.light : TONE.dark;
   const worst = (theme.light ? BLACK : WHITE).map((c) => c * slope + lift) as unknown as Rgb;
-  for (let share = 0.3; share < 1; share += 0.01) {
+  for (let share = 0.16; share < 1; share += 0.01) {
     const ground = mix(worst, theme.tint, share);
-    if (theme.texts.every((text) => contrast(text, ground) >= 4.5)) return share;
+    if (theme.texts.every((text) => contrast(text, ground) >= ratio)) return share;
   }
   return 1;
 }
@@ -108,11 +109,15 @@ export interface Theme {
   accent: string;
   onAccent: string;
   air: string;
-  /** Opacity of the tint. */
+  /** Opacity of the tint: under any text, under labels without quiet text, and under icons. */
   opacity: number;
+  labels: number;
+  icons: number;
+  look: Look;
 }
 
 function source(preferences: Preferences): ThemeSource {
+  if (isPalette(preferences.theme)) return paint(preferences.theme, preferences.customLight);
   if (preferences.theme !== 'custom') return THEMES[preferences.theme];
   const light = preferences.customLight;
   const base = parse(preferences.customBackground);
@@ -136,14 +141,12 @@ export function themeOf(preferences: Preferences): Theme {
   const from = source(preferences);
   const tint = parse(from.tint);
   const accent = readable(parse(preferences.accent || from.accent), tint, 5.5);
-  const least = leastTint({
-    light: from.light,
-    tint,
-    texts: [parse(from.text), parse(from.quiet)],
-  });
+  const [text, quiet] = [parse(from.text), parse(from.quiet)];
   const share = preferences.transparency / 100;
-  const opacity =
-    preferences.surface === 'solid' ? 1 : Math.max(0.97 + (least - 0.97) * share, least);
+  const clear = (texts: Rgb[], ratio?: number) => {
+    const least = leastTint({ light: from.light, tint, texts }, ratio);
+    return preferences.surface === 'solid' ? 1 : Math.max(0.97 + (least - 0.97) * share, least);
+  };
   return {
     light: from.light,
     canvas: from.canvas,
@@ -153,7 +156,10 @@ export function themeOf(preferences: Preferences): Theme {
     accent: format(accent),
     onAccent: format(contrast(BLACK, accent) > contrast(WHITE, accent) ? BLACK : WHITE),
     air: from.air,
-    opacity,
+    opacity: clear([text, quiet]),
+    labels: clear([text]),
+    icons: clear([text, quiet, accent], 3.05),
+    look: isPalette(preferences.theme) ? lookOf(preferences.theme) : USUAL_LOOK,
   };
 }
 
@@ -172,13 +178,20 @@ export function applyTheme(preferences: Preferences, systemReduces: boolean): Th
   for (const name of ['canvas', 'tint', 'text', 'quiet', 'accent', 'air'] as const)
     set(name, theme[name]);
   set('on-accent', theme.onAccent);
-  set('tint-share', `${(theme.opacity * 100).toFixed(1)}%`);
+  set('share-text', `${(theme.opacity * 100).toFixed(1)}%`);
+  set('share-labels', `${(theme.labels * 100).toFixed(1)}%`);
+  set('share-icons', `${(theme.icons * 100).toFixed(1)}%`);
+  set('glass-angle', `${preferences.glassAngle}deg`);
+  set('glass-shine', preferences.glassLight / 80);
+  set('corners', theme.look.corners);
+  if (theme.look.titles) set('titles', `"${theme.look.titles}"`);
+  else root.style.removeProperty('--titles');
   set('frost', `${((preferences.blur / 100) * 26).toFixed(1)}px`);
   set('motion', motionOf(preferences, systemReduces));
   root.dataset.scheme = theme.light ? 'light' : 'dark';
   root.dataset.surface =
     preferences.surface === 'liquid' && root.dataset.engine === 'webkit' ? 'frosted' : preferences.surface;
   root.dataset.still = String(motionOf(preferences, systemReduces) === 0);
-  root.style.fontSize = `${preferences.scale}%`;
+  root.style.fontSize = `${preferences.scale * theme.look.size}%`;
   return theme;
 }

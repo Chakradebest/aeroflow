@@ -31,12 +31,13 @@ import {
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { subsolarPoint } from '../earth/sun';
 import type { Eye } from '../cabin/cabin';
-import { statusAt } from '../flight/route';
-import type { Flight, Preferences } from '../ipc';
+import { distanceKm, statusAt } from '../flight/route';
+import type { Flight, Preferences, Tone } from '../ipc';
 import type { Theme } from '../theme/themes';
 import { air } from './air';
 import { Buildings } from './buildings';
-import { type Camera, Craft, ease } from './craft';
+import { type Camera, Craft, ease, type Pose } from './craft';
+import { RouteLine } from './route-line';
 import { localPicture, MapLayer, nightPicture, PhotoLayer, PictureLayer } from './imagery';
 import type { Contact } from '../radar/types';
 import { Names } from './names';
@@ -54,6 +55,8 @@ export interface Look {
   airports: boolean;
   borders: boolean;
   roads: boolean;
+  /** How photos are colored. */
+  color: Tone;
   /** The real position of the sun, also from nearby. Otherwise it is always day down there. */
   realLight: boolean;
 }
@@ -108,6 +111,9 @@ export class World {
   /** Where the user looks in flight, relative to straight ahead. */
   private glance = { heading: 0, pitch: 0, raise: 1 };
   private floor = 0;
+  /** In the flat view: how far the user moved the map, in degrees. */
+  private pan = { east: 0, north: 0 };
+  private line: RouteLine | undefined;
   private craft: Craft | undefined;
   private traffic: Traffic | undefined;
   private view: Camera = 'follow';
@@ -166,10 +172,11 @@ export class World {
     // Air between the eye and the mountains. Without it they look like a model.
     // Cesium's own fog only decides which far tiles may be coarse. air.ts does the looks.
     scene.fog.visualDensityScalar = 0;
-    scene.postProcessStages.add(air(scene, () => this.buildings.dark));
-    globe.preloadSiblings = true;
-    globe.tileCacheSize = 300;
-    globe.loadingDescendantLimit = 12;
+    scene.postProcessStages.add(air(scene, () => this.buildings.dark, () => (this.look?.color === 'natural' ? [0, 0] : this.look?.color === 'vivid' ? [0.24, 0.2] : [0, 0.1])));
+    // What is on screen comes first. Neighbors would double the waiting.
+    globe.preloadSiblings = false;
+    globe.tileCacheSize = 400;
+    globe.loadingDescendantLimit = 20;
     const { shadowMap } = scene;
     shadowMap.size = this.quality.shadows || 1024;
     shadowMap.maximumDistance = 4500;
@@ -207,7 +214,7 @@ export class World {
     const before = this.look;
     this.look = look;
     const { scene } = this;
-    if (before?.mode !== look.mode || before.roads !== look.roads || before.borders !== look.borders) this.setLayers(look);
+    if (before?.mode !== look.mode || before.roads !== look.roads || before.borders !== look.borders || before.color !== look.color) this.setLayers(look);
     if (before?.realLight !== look.realLight) {
       // Cesium's own fading to eternal day near the ground, or not.
       // Measured from the middle of the Earth.
@@ -221,7 +228,8 @@ export class World {
     scene.requestRender();
   }
 
-  private setLayers({ mode, roads, borders }: Look) {
+  private setLayers({ mode, roads, borders, color }: Look) {
+    this.buildings.color = mode === 'satellite' ? color : 'natural';
     const { scene, options } = this;
     const layers = scene.imageryLayers;
     layers.removeAll();
@@ -240,7 +248,8 @@ export class World {
       add(new PictureLayer(nightPicture(), 4096, NASA_CREDIT));
       return;
     }
-    add(new PictureLayer(localPicture('day.webp'), 8192, NASA_CREDIT), { brightness: 1.15 });
+    const vivid = color === 'vivid' ? { saturation: 1.1, contrast: 1.04, gamma: 1.2 } : {};
+    add(new PictureLayer(localPicture('day.webp'), 8192, NASA_CREDIT, mode === 'satellite' ? color : 'natural'), { ...vivid, brightness: 1.15 });
     // On the night side, the lamps, over everything else. Up close they would only be blots.
     const lamps = () =>
       add(new PictureLayer(nightPicture(), 4096, NASA_CREDIT), {
@@ -255,7 +264,7 @@ export class World {
     }
     if (mode === 'satellite') {
       // The built-in picture stays below only until the first photos arrive.
-      add(new PhotoLayer());
+      add(new PhotoLayer(color), vivid);
       if (roads || borders) add(new MapLayer({ style: 'lines', theme: mapTheme, lines: { roads, borders } }));
       lamps();
     } else if (mode === 'map' || mode === 'minimal' || mode === 'terrain')
@@ -346,6 +355,8 @@ export class World {
     if (this.gone) return;
     this.craft?.destroy();
     this.craft = undefined;
+    this.line?.destroy();
+    this.line = flight ? new RouteLine(this.scene, flight) : undefined;
     this.flight = flight ? { flight, share } : undefined;
     this.smooth = undefined;
     // In flight every frame is another one.
@@ -358,13 +369,23 @@ export class World {
   setCamera(view: Camera) {
     if (this.gone) return;
     this.view = view;
-    if (view !== 'inside') this.setAngle(CesiumMath.toRadians(60));
+    // A narrow angle from far above looks like a map.
+    if (view !== 'inside') this.setAngle(CesiumMath.toRadians(view === 'flat' ? 30 : 60));
+    this.glance = { heading: 0, pitch: 0, raise: 1 };
+    this.pan = { east: 0, north: 0 };
     this.craft?.reset();
     this.scene.screenSpaceCameraController.enableInputs = !this.flight || view === 'free';
   }
 
   /** Turns the head, or the camera around the aircraft, in pixels of dragging. */
   glanceBy(dx: number, dy: number) {
+    if (this.view === 'flat') {
+      const { height, latitude } = this.widget.camera.positionCartographic;
+      const each = (2 * Math.tan(CesiumMath.toRadians(15)) * height) / Math.max(1, this.scene.canvas.clientWidth) / 111_320;
+      this.pan.east -= (dx * each) / Math.max(0.2, Math.cos(latitude));
+      this.pan.north = Math.max(-60, Math.min(60, this.pan.north + dy * each));
+      return;
+    }
     if (this.view !== 'outside') return this.craft?.turnBy(dx, dy);
     this.glance.heading -= dx * 0.16;
     this.glance.pitch = Math.max(-75, Math.min(25, this.glance.pitch + dy * 0.12));
@@ -372,8 +393,8 @@ export class World {
 
   /** Higher or lower than the flight itself, or closer to the aircraft. */
   raiseBy(share: number) {
-    if (this.view !== 'outside') return this.craft?.zoomBy(share);
-    this.glance.raise = Math.max(0.04, Math.min(4, this.glance.raise * share));
+    if (this.view !== 'outside' && this.view !== 'flat') return this.craft?.zoomBy(share);
+    this.glance.raise = Math.max(0.004, Math.min(8, this.glance.raise * share));
   }
 
   private beforeDrawing = () => {
@@ -397,7 +418,7 @@ export class World {
     const { look } = this;
     const { online } = this.options;
     const near =
-      look?.buildings && online && look.mode !== 'cities' && look.mode !== 'night' && above < BUILDINGS_BELOW;
+      this.view !== 'flat' && look?.buildings && online && look.mode !== 'cities' && look.mode !== 'night' && above < BUILDINGS_BELOW;
     const middle = this.middle() ?? { lon, lat };
     this.buildings.look(near ? middle : null);
     const named = look?.places || look?.airports;
@@ -425,7 +446,10 @@ export class World {
     this.scene.atmosphere.dynamicLighting = real
       ? DynamicAtmosphereLightingType.SUNLIGHT
       : DynamicAtmosphereLightingType.SCENE_LIGHT;
-    this.scene.shadowMap.enabled = this.quality.shadows > 0 && height - this.floor < 6_000;
+    const watched = this.craft !== undefined && this.view !== 'flat';
+    this.scene.shadowMap.enabled = this.quality.shadows > 0 && (watched || height - this.floor < 6_000);
+    // Up high there is only the aircraft to cast them, so they can be sharp.
+    this.scene.shadowMap.maximumDistance = watched && height - this.floor > 6_000 ? 420 : 4500;
     if (real) {
       this.scene.light = this.sunlight;
       const up = Cartesian3.normalize(this.widget.camera.positionWC, new Cartesian3());
@@ -487,6 +511,9 @@ export class World {
     this.smooth.roll = ease(this.smooth.roll, goal.roll, seconds, 0.8);
     this.smooth.height = ease(this.smooth.height, height, seconds, 0.9);
     const pose = { ...position, height: this.smooth.height, heading, pitch: this.smooth.pitch, roll: this.smooth.roll };
+    if (this.craft) this.craft.night = this.buildings.dark;
+    if (this.line) this.line.show(this.view === 'flat' ? along : undefined);
+    if (this.view === 'flat') return this.lookDown(flight, pose, seconds);
     this.craft?.place(pose, this.view, seconds);
     if (this.view === 'inside') return this.lookFromSeat();
     if (this.view !== 'outside') return;
@@ -504,6 +531,20 @@ export class World {
       ),
     });
   }
+
+  /** As on a map: north is up, and the aircraft is drawn as large as it needs to be. */
+  private lookDown(flight: Flight, pose: Pose, seconds: number) {
+    const usual = Math.max(60_000, Math.min(2_600_000, distanceKm(flight.from, flight.to) * 620));
+    const height = Math.max(this.floor + 2500, Math.min(16_000_000, usual * this.glance.raise));
+    this.above = this.above === undefined ? height : Math.exp(ease(Math.log(this.above), Math.log(height), seconds, 6));
+    const lat = Math.max(-84, Math.min(84, pose.lat + this.pan.north));
+    this.craft?.place({ ...pose, height: Math.max(pose.height, this.floor + 200 + this.above * 0.02), pitch: 0, roll: 0 }, 'flat', seconds);
+    this.widget.camera.setView({
+      destination: Cartesian3.fromDegrees(pose.lon + this.pan.east, lat, this.above),
+      orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
+    });
+  }
+  private above: number | undefined;
 
   /** For measuring: called with the time of every frame that was drawn. */
   onFrame(then: (now: number) => void): () => void {
@@ -538,6 +579,7 @@ export class World {
   destroy() {
     this.gone = true;
     this.craft?.destroy();
+    this.line?.destroy();
     this.traffic?.destroy();
     clearInterval(this.timer);
     this.scene.preRender.removeEventListener(this.beforeDrawing);

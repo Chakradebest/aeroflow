@@ -2,6 +2,7 @@
 import { classifyRings } from '@mapbox/vector-tile';
 import { type Building, type Mesh, meshOf } from './building-mesh';
 import { map, type MapOrder, photo, roofs } from './drawing';
+import type { Tone } from '../ipc';
 import { heightAt, heightsFor, heightTile, sample } from './elevation';
 import { fromTile, metersPerDegree, type Tile } from './tiles';
 import { vectorTile } from './vector';
@@ -18,9 +19,9 @@ export interface Place {
 }
 
 export const jobs = {
-  photo: ({ x, y, z }: Tile) => photo(x, y, z),
+  photo: ({ x, y, z, tone }: Tile & { tone: Tone }) => photo(x, y, z, tone),
   map: ({ x, y, z, order }: Tile & { order: MapOrder }) => map(x, y, z, order),
-  roofs: ({ x, y, z, level }: Tile & { level: number }) => roofs(x, y, z, level),
+  roofs: ({ x, y, z, level, tone }: Tile & { level: number; tone: Tone }) => roofs(x, y, z, level, tone),
   heights: ({ x, y, z, side }: Tile & { side: number }) =>
     // Without heights the ground is flat, which is better than a hole.
     heightsFor(z, x, y, side).catch(() => new Float32Array(side * side)),

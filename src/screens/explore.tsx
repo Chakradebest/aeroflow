@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AirportField } from '../components/airport-field';
 import { Segmented, Switch } from '../components/controls';
 import { Glass } from '../glass/glass';
+import { Toolbar } from '../glass/toolbar';
 import { change, open, useKeys, usePreferences } from '../lib/state';
 import { FullscreenButton } from '../shell/fullscreen';
 import { watchConnection } from '../world/pool';
 import type { Look, Mode, View, World } from '../world/world';
 import { WorldView } from '../world/world-view';
+import { Tones } from './map-look';
 
 const MODES: { value: Mode; label: string; online: boolean }[] = [
   { value: 'satellite', label: 'Satellite', online: false },
@@ -30,6 +32,7 @@ const VISITS = [
 /** Chosen once per run, and kept while going from screen to screen. */
 let chosen: Look = {
   mode: 'satellite',
+  color: 'vivid',
   buildings: true,
   places: true,
   airports: true,
@@ -39,7 +42,7 @@ let chosen: Look = {
 };
 
 export function ExploreScreen() {
-  const { online } = usePreferences();
+  const { online, mapColor } = usePreferences();
   const keys = useKeys();
   const world = useRef<World>(null);
   const [look, setLook] = useState(chosen);
@@ -63,9 +66,9 @@ export function ExploreScreen() {
   ];
   // A mode that was chosen may need a connection or key that is gone.
   const shown = useMemo(
-    () => (modes.some(({ value }) => value === look.mode) ? look : { ...look, mode: 'satellite' as const }),
+    () => ({ ...look, color: mapColor, ...(!modes.some(({ value }) => value === look.mode) && { mode: 'satellite' as const }) }),
     // biome-ignore lint/correctness/useExhaustiveDependencies: `modes` follows from these.
-    [look, online, cities],
+    [look, online, cities, mapColor],
   );
 
   return (
@@ -84,6 +87,7 @@ export function ExploreScreen() {
           options={modes}
           onChange={(mode: Mode) => set({ mode })}
         />
+        {shown.mode === 'satellite' && <Tones label="Colors" value={mapColor} onChange={(color) => change({ mapColor: color })} />}
         {online ? (
           <>
             <div className="explore-switches">
@@ -132,7 +136,7 @@ export function ExploreScreen() {
           </p>
         )}
       </Glass>
-      <Glass className="explore-place">
+      <Toolbar className="explore-place" label="View">
         <button type="button" className="icon-button" aria-label="Zoom in" onClick={() => world.current?.zoomBy(0.6)}>
           <Plus />
         </button>
@@ -143,7 +147,7 @@ export function ExploreScreen() {
         <span className="figure" aria-live="off">
           {view ? whereabouts(view) : 'Opening'}
         </span>
-      </Glass>
+      </Toolbar>
     </div>
   );
 }

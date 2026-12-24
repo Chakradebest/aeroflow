@@ -2,6 +2,7 @@
  * Makes the pictures that lie on the globe: photos, maps and relief. No Cesium in here, because
  * this runs on background threads (worker.ts), so the picture on screen never waits for it.
  */
+import type { Tone } from '../ipc';
 import { heightTile, sample } from './elevation';
 import { get } from './net';
 import { AERIAL_FROM, aerialAt, SENTINEL } from './sources';
@@ -12,6 +13,29 @@ type Picture = ImageBitmap | OffscreenCanvas;
 
 const canvas = (width: number, height = width) => new OffscreenCanvas(width, height);
 const paper = (from: OffscreenCanvas) => from.getContext('2d') as OffscreenCanvasRenderingContext2D;
+
+/** Lays one hue over a picture and keeps its light and shadow. */
+const TONES: Partial<Record<Tone, { hue: string; shade: string; light: string }>> = {
+  mono: { hue: '#808080', shade: '#ffffff', light: 'brightness(1.5) contrast(1.12)' },
+  midnight: { hue: '#2f62c9', shade: '#a9bdf2', light: 'brightness(1.3) contrast(1.1)' },
+  vintage: { hue: '#a8793f', shade: '#fff1d6', light: 'brightness(1.4)' },
+};
+export function toned(picture: Picture, tone: Tone): Picture {
+  const look = TONES[tone];
+  if (!look) return picture;
+  const made = canvas(picture.width, picture.height);
+  const pen = paper(made);
+  pen.filter = look.light;
+  pen.drawImage(picture, 0, 0);
+  pen.filter = 'none';
+  pen.globalCompositeOperation = 'color';
+  pen.fillStyle = look.hue;
+  pen.fillRect(0, 0, made.width, made.height);
+  pen.globalCompositeOperation = 'multiply';
+  pen.fillStyle = look.shade;
+  pen.fillRect(0, 0, made.width, made.height);
+  return made;
+}
 
 /** Graphics cards read pictures from the bottom up. */
 const finished = (picture: Picture) => createImageBitmap(picture, { imageOrientation: 'flipY' });
@@ -54,10 +78,10 @@ const spaceTiles = new Cache<ImageBitmap | undefined>(90, async (key) => {
  * Photos of the whole Earth: from aircraft where a country publishes them, from space
  * elsewhere. `source` says whose photo it is.
  */
-export async function photo(x: number, y: number, z: number): Promise<{ picture: ImageBitmap; source: string }> {
+export async function photo(x: number, y: number, z: number, tone: Tone): Promise<{ picture: ImageBitmap; source: string }> {
   const found = await bestAerial(x, y, z);
   if (found && found.share === 1 && !(found.picture instanceof OffscreenCanvas))
-    return { picture: await finished(found.picture), source: found.source.id };
+    return { picture: await finished(toned(found.picture, tone)), source: found.source.id };
   const made = canvas(256);
   const pen = paper(made);
   pen.imageSmoothingQuality = 'high';
@@ -71,18 +95,18 @@ export async function photo(x: number, y: number, z: number): Promise<{ picture:
     const share = 2 ** (z - level);
     const below = await spaceTiles.get(`${level}/${Math.floor(x / share)}/${Math.floor(y / share)}`);
     if (below) {
-      // Pictures from space are dark and strong in color. This brings them closer to the photos.
-      pen.filter = 'saturate(0.7) brightness(1.22) contrast(0.88)';
+      // Pictures from space are darker than the photos.
+      pen.filter = 'saturate(0.92) brightness(1.16)';
       lay(below, share);
       pen.filter = 'none';
     }
   }
   if (found) lay(found.picture, found.share);
-  return { picture: await finished(made), source: found?.source.id ?? SENTINEL.id };
+  return { picture: await finished(toned(made, tone)), source: found?.source.id ?? SENTINEL.id };
 }
 
 /** Aerial photos of a whole square of buildings, for the roofs. `undefined` if any is missing. */
-export async function roofs(x: number, y: number, z: number, level: number): Promise<ImageBitmap | undefined> {
+export async function roofs(x: number, y: number, z: number, level: number, tone: Tone): Promise<ImageBitmap | undefined> {
   const share = 2 ** (level - z);
   const made = canvas(share * 256);
   const pen = paper(made);
@@ -94,7 +118,7 @@ export async function roofs(x: number, y: number, z: number, level: number): Pro
       return picture !== undefined;
     }),
   );
-  return found.every(Boolean) ? finished(made) : undefined;
+  return found.every(Boolean) ? finished(toned(made, tone)) : undefined;
 }
 
 /**
@@ -111,6 +135,13 @@ async function withoutWhite(blob: Blob): Promise<Picture | undefined> {
   const few = probePen.getImageData(0, 0, 3, 3).data;
   const white = (data: Uint8ClampedArray, i: number) =>
     (data[i] as number) + (data[i + 1] as number) + (data[i + 2] as number) >= 762;
+  const points = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => [...few.slice(n * 4, n * 4 + 3)] as [number, number, number]);
+  // Open sea has another blue in every source. Taken from one, it has no edges.
+  const spread = [0, 1, 2].map((c) => Math.max(...points.map((p) => p[c] as number)) - Math.min(...points.map((p) => p[c] as number)));
+  if (Math.max(...spread) < 16 && points.every(([r, , b]) => b > r + 6)) {
+    picture.close();
+    return undefined;
+  }
   if (![0, 1, 2, 3, 4, 5, 6, 7, 8].some((n) => white(few, n * 4))) return picture;
 
   const made = canvas(picture.width, picture.height);

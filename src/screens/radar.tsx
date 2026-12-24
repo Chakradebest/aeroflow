@@ -6,6 +6,7 @@ import { Slider, Switch } from '../components/controls';
 import { AIRCRAFT, fullName } from '../data/aircraft';
 import { distanceKm } from '../flight/route';
 import { Glass } from '../glass/glass';
+import { Toolbar } from '../glass/toolbar';
 import { change, usePreferences } from '../lib/state';
 import { useNow } from '../lib/use-now';
 import { ADSB_LOL } from '../radar/adsblol';
@@ -17,7 +18,8 @@ import type { Look, View, World } from '../world/world';
 import { WorldView } from '../world/world-view';
 
 const LOOK: Look = {
-  mode: 'satellite', buildings: false, places: true, airports: true, borders: true, roads: false, realLight: false,
+  mode: 'satellite',
+  color: 'vivid', buildings: false, places: true, airports: true, borders: true, roads: false, realLight: false,
 };
 
 /** Chosen once per run. */
@@ -222,10 +224,10 @@ function Radar({ demo, onDemo }: { demo: boolean; onDemo: (demo: boolean) => voi
           safety.
         </p>
       </Glass>
-      <Glass className="explore-place">
+      <Toolbar className="explore-place" label="View">
         <FullscreenButton />
         <span className="figure">{contacts.length} aircraft</span>
-      </Glass>
+      </Toolbar>
       {contact && <Details contact={contact} source={source} onClose={() => setChosen(undefined)} />}
     </div>
   );

@@ -1,4 +1,5 @@
 /** Everything the interface can ask of the Rust side. Mirrors src-tauri/src/commands.rs. */
+import type { PaletteName } from './theme/palettes';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
@@ -45,6 +46,8 @@ export interface Flight {
   seatNumber?: string | null;
   /** "cabin", "silent", or the name of a mix. */
   sound?: string | null;
+  /** The destination is a surprise until landing. */
+  mystery?: boolean;
 }
 
 export interface Session {
@@ -117,7 +120,11 @@ export type ThemeName =
   | 'deepOcean'
   | 'arctic'
   | 'sunset'
+  | PaletteName
   | 'custom';
+
+/** How the pictures of the Earth are colored. */
+export type Tone = 'vivid' | 'natural' | 'mono' | 'midnight' | 'vintage';
 
 export interface Preferences {
   name: string;
@@ -129,6 +136,12 @@ export interface Preferences {
   transparency: number;
   blur: number;
   refraction: number;
+  /** Where the light on the rims comes from, in degrees. */
+  glassAngle: number;
+  glassLight: number;
+  glassDepth: number;
+  glassDispersion: number;
+  glassSplay: number;
   scale: number;
   motion: 'system' | 'full' | 'reduced';
   motionAmount: number;
@@ -161,6 +174,22 @@ export interface Preferences {
   renderScale: number;
   shadows: boolean;
   smoothEdges: boolean;
+  /** Water and glass, when something is pressed or moved. */
+  touchSounds: boolean;
+  /** Chimes at take-off, landing and breaks. */
+  momentSounds: boolean;
+  touchVolume: number;
+  /** Paper flies when a flight lands. */
+  playful: boolean;
+  /** What the Earth looks like in flight and up close, and in the background. */
+  mapMode: 'satellite' | 'map' | 'terrain' | 'minimal' | 'night';
+  mapColor: Tone;
+  earthColor: Tone;
+  mapNames: boolean;
+  mapBorders: boolean;
+  mapRoads: boolean;
+  /** One of src/theme/icons.ts. */
+  icon: string;
 }
 
 export type KeyOwner = 'google' | 'cesium';

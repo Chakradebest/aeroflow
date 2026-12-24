@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Ticket } from 'lucide-react';
+import { ArrowLeftRight, Dices, Ticket } from 'lucide-react';
 import { useState } from 'react';
 import { AirportField, toPlace } from '../components/airport-field';
 import { Segmented, Setting, Switch } from '../components/controls';
@@ -17,6 +17,7 @@ import {
   reaches,
   seatOf,
   SEATS,
+  surprise,
 } from '../flight/draft';
 import { realSeconds } from '../flight/route';
 import { Glass } from '../glass/glass';
@@ -118,6 +119,12 @@ function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
     if (hub) change({ from: toPlace(hub) });
   };
 
+  const draw = async () => {
+    if (!draft.from) return;
+    const found = surprise(await loadAirports(), draft.from, draft.aircraft);
+    if (found) change({ to: toPlace(found), mystery: true });
+  };
+
   const near = airline.fleet.filter((e) => reaches(e.aircraft, distance ?? 0) !== false);
   const far = airline.fleet.filter((e) => !near.includes(e));
   const options = (entries: typeof near) =>
@@ -148,10 +155,25 @@ function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
             >
               <ArrowLeftRight />
             </button>
-            <AirportField label="To" value={draft.to} onChange={(to) => change({ to })} />
+            {draft.mystery ? (
+              <div className="airport">
+                <span>To</span>
+                <div className="airport-box surprise">
+                  <Dices />
+                  <b>A surprise</b>
+                  <button type="button" className="link" onClick={() => change({ to: null })}>
+                    Choose myself
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <AirportField label="To" value={draft.to} onChange={(to) => change({ to })} />
+            )}
           </section>
           <p className="hint route-hint" aria-live="polite">
-            {same ? (
+            {draft.mystery ? (
+              'You will know when you land.'
+            ) : same ? (
               'Choose two different airports.'
             ) : distance !== undefined ? (
               `${km(distance)} by the shortest route.`
@@ -168,6 +190,14 @@ function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
           </p>
 
           <section className="group">
+            {!draft.mystery && draft.from && (
+              <Setting label="Surprise me" hint="A large airport drawn by lot. Its name stays a secret until you land.">
+                <button type="button" className="button" onClick={() => void draw()}>
+                  <Dices />
+                  Draw a destination
+                </button>
+              </Setting>
+            )}
             <Setting label="Airline">
               <select
                 className="field"
@@ -264,14 +294,14 @@ function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
             <Setting
               label="Fly in real time"
               hint={
-                real === undefined
+                real === undefined || draft.mystery
                   ? 'As long as the real flight takes.'
                   : `About ${duration(real)}, as the real flight takes.`
               }
             >
               <Switch
                 label="Fly in real time"
-                checked={draft.realTime}
+                checked={draft.realTime && !draft.mystery}
                 onChange={(realTime) => change({ realTime })}
               />
             </Setting>

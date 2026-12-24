@@ -221,7 +221,7 @@
 .in-flight {
   height: 100%;
   /* Centered on the window rather than beside the navigation. */
-  margin-left: calc((var(--rail) + var(--gap)) * -1);
+  margin-left: calc((var(--beside) + var(--gap)) * -1);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -310,7 +310,7 @@
 
 .centered {
   height: 100%;
-  margin-left: calc((var(--rail) + var(--gap)) * -1);
+  margin-left: calc((var(--beside) + var(--gap)) * -1);
   display: grid;
   place-items: center;
 }
@@ -532,7 +532,7 @@
   height: 2.75rem;
   padding: 0 0.875rem;
   border: 1px solid var(--control-line);
-  border-radius: var(--radius-control);
+  border-radius: 999px;
   background: var(--fill);
 }
 .airport-box:focus-within {
@@ -653,7 +653,7 @@ select.field optgroup {
 /* The boarding pass is paper, so it looks the same in every theme. */
 .boarding {
   height: 100%;
-  margin-left: calc((var(--rail) + var(--gap)) * -1);
+  margin-left: calc((var(--beside) + var(--gap)) * -1);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -791,9 +791,61 @@ select.field optgroup {
     transform calc(900ms * var(--motion, 1)) cubic-bezier(0.5, 0, 0.2, 1),
     opacity calc(500ms * var(--motion, 1)) ease calc(400ms * var(--motion, 1));
 }
-[data-torn="true"] .pass-stub {
+[data-torn="true"] .pass-stub:not([data-loose="true"]) {
   transform: translate(3.5rem, 2.5rem) rotate(13deg);
   opacity: 0;
+}
+/* Torn by hand: components/tear.ts moves it. */
+.pass-stub {
+  position: relative;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.pass-stub[data-held] {
+  transition: none;
+}
+.pass-stub[data-held="true"] {
+  cursor: grabbing;
+  filter: brightness(1.03);
+}
+/* Little holes along the line, which show where it tears. */
+.pass-stub[data-loose="true"] {
+  border-left-color: transparent;
+}
+.pass-hint {
+  position: absolute;
+  left: 0.3125rem;
+  top: 50%;
+  writing-mode: vertical-rl;
+  translate: 0 -50%;
+  color: var(--soft);
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  transition: opacity 200ms ease;
+}
+.pass-stub[data-held="true"] .pass-hint {
+  opacity: 0;
+}
+:root[data-still="false"] .pass-stub:not([data-held]) {
+  animation: peel calc(5s * var(--motion, 1)) ease-in-out 1.6s 3;
+}
+.pass-stub:not([data-held]) {
+  transform-origin: 0 0;
+}
+/* Shows once in a while that it is loose. */
+@keyframes peel {
+  0%,
+  22%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: rotate(-2.6deg);
+  }
+  14% {
+    transform: rotate(0.5deg);
+  }
 }
 [data-torn="true"] .pass-main {
   transform: translateY(-3rem) scale(0.96);
@@ -936,7 +988,7 @@ select.field optgroup {
 .explore-place {
   --radius-pane: 999px;
   position: fixed;
-  left: calc(var(--rail) + var(--gap) * 2);
+  left: calc(var(--beside) + var(--gap) * 2);
   bottom: var(--gap);
   display: flex;
   align-items: center;
@@ -951,10 +1003,14 @@ select.field optgroup {
 }
 /* Out there the view is the point, so the timer gets out of its way. */
 .in-flight[data-outside="true"] .window {
-  height: min(17rem, 34vh);
+  height: min(14rem, 30vh);
+  align-self: flex-start;
+}
+.in-flight[data-outside="true"] :is(.window-phase, .window-landing) {
+  font-size: 0.8125rem;
 }
 .in-flight[data-outside="true"] .window-clock {
-  font-size: 2.5rem;
+  font-size: 2rem;
 }
 .in-flight[data-outside="true"] {
   justify-content: flex-end;
@@ -990,7 +1046,7 @@ select.field optgroup {
   justify-content: flex-end;
   align-items: flex-start;
   width: 100%;
-  margin-left: calc((var(--rail) + var(--gap)) * -1);
+  margin-left: calc((var(--beside) + var(--gap)) * -1);
 }
 .leave-fullscreen {
   position: fixed;
@@ -1120,7 +1176,7 @@ select.field optgroup {
 .radar-panel {
   width: 23rem;
 }
-.radar-panel .slider input {
+.radar-panel .slider-track {
   width: 8rem;
 }
 .radar-panel .slider output {
@@ -1309,15 +1365,12 @@ select.field optgroup {
 .cabin-bar {
   --radius-pane: 999px;
   position: fixed;
-  left: calc(var(--rail) + var(--gap) * 3 + 25rem);
+  left: calc(var(--beside) + var(--gap) * 3 + 25rem);
   bottom: var(--gap);
   display: flex;
   align-items: center;
   gap: 0.25rem;
   padding: 0.375rem;
-}
-.cabin-bar .button[aria-pressed="true"] {
-  background: var(--fill-strong);
 }
 .comfort-shades {
   display: flex;
@@ -1360,7 +1413,7 @@ select.field optgroup {
     width: 21rem;
   }
   .cabin-bar {
-    left: calc(var(--rail) + var(--gap) * 3 + 21rem);
+    left: calc(var(--beside) + var(--gap) * 3 + 21rem);
   }
   .cabin-bar .comfort-shades {
     font-size: 0;
@@ -1454,24 +1507,24 @@ select.field optgroup {
   display: inline-flex;
   align-items: center;
 }
-.sound-pop {
-  position: absolute;
-  bottom: calc(100% + 0.625rem);
-  right: 0;
-  width: 19rem;
+.pop {
+  position: fixed;
+  z-index: 3;
+  width: 25.5rem;
+  transform-origin: bottom right;
   padding: 1rem 1.125rem;
   display: grid;
   gap: 0.75rem;
 }
-.sound-button {
+.pop-place {
   position: relative;
 }
 @media (max-width: 58rem) {
   .sound-screen .scroll {
     padding: 0 0.875rem 1rem;
   }
-  .sound-mix .slider input {
-    width: 5rem;
+  .sound-mix .slider-track {
+    width: 6rem;
   }
   .sound-mix .setting {
     flex-wrap: wrap;
@@ -1480,14 +1533,14 @@ select.field optgroup {
 /* In the cabin there is a real window to look through, so the timer moves into the corner. */
 .in-flight[data-inside="true"] .window {
   position: fixed;
-  left: calc(var(--rail) + var(--gap) * 2);
+  left: calc(var(--beside) + var(--gap) * 2);
   bottom: calc(var(--gap) + 4.75rem);
   height: 13rem;
 }
 .in-flight[data-inside="true"] .window-clock {
   font-size: 1.875rem;
 }
-.sound-button {
+.pop-place {
   position: relative;
 }
 
@@ -1554,8 +1607,9 @@ select.field optgroup {
 .calendar-days button[aria-pressed="true"] {
   outline: 2px solid var(--text);
 }
-.button.quiet[aria-pressed="true"] {
-  background: var(--fill-strong);
+.button.quiet[aria-pressed="true"]:not(.toolbar *) {
+  background: var(--control-glass) border-box;
+  box-shadow: var(--droplet-rim);
 }
 
 /* Statistics: one series, one color. */
@@ -1875,7 +1929,7 @@ select.field optgroup {
     padding: 0 0.375rem;
   }
   .cabin-bar {
-    left: calc(var(--rail) + var(--gap) * 2);
+    left: calc(var(--beside) + var(--gap) * 2);
   }
   .cabin-choice {
     flex-wrap: wrap;
@@ -1886,4 +1940,229 @@ select.field optgroup {
   .log-filters {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+/* Settings: icons and a place to try the glass. */
+.group > .segmented {
+  margin: 0.5rem 0;
+}
+.icon-group h3 {
+  padding: 0.75rem 0 0.375rem;
+  font: 400 0.8125rem var(--font-text);
+  color: var(--quiet);
+}
+.icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 0.75rem 0.5rem;
+}
+.icon-choice {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  text-align: center;
+}
+.icon-choice input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.icon-choice img {
+  width: 4rem;
+  height: 4rem;
+  padding: 0.125rem;
+  border-radius: 1.25rem;
+}
+.icon-choice input:checked ~ img {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--fill-strong);
+}
+.icon-choice input:focus-visible ~ img {
+  outline: 3px solid var(--text);
+}
+.icon-choice:has(:checked) {
+  font-weight: 600;
+}
+.glass-bench {
+  height: 10rem;
+  margin: 0.5rem 0 1rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pane);
+  background: url("/icons/poster.svg") center 62% / 125%;
+}
+.toolbar {
+  --radius-pane: 999px;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem;
+}
+.pop {
+  animation: well-up calc(460ms * var(--motion, 1)) var(--ease-liquid) !important;
+}
+@keyframes well-up {
+  from {
+    opacity: 0;
+    transform: scale(0.35, 0.2);
+  }
+}
+/* Thrown about when a flight lands. */
+.piece {
+  position: fixed;
+  z-index: 40;
+  width: 14px;
+  height: 14px;
+  background: currentcolor;
+  clip-path: polygon(0 45%, 100% 0, 62% 100%, 45% 62%);
+  pointer-events: none;
+}
+.piece.ticket {
+  width: 18px;
+  height: 9px;
+  border-radius: 2px;
+  clip-path: none;
+}
+
+.tones {
+  display: flex;
+  gap: 0.375rem;
+}
+.tone {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+}
+.tone input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.tone span {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: url("/earth/swatch.webp") center / 210%;
+  box-shadow: var(--control-rim);
+}
+.tone[data-tone="vivid"] span {
+  filter: saturate(1.5) contrast(1.1);
+}
+.tone[data-tone="mono"] span {
+  filter: grayscale(1) contrast(1.15);
+}
+.tone[data-tone="midnight"] span {
+  filter: grayscale(1) brightness(0.62) sepia(1) hue-rotate(185deg) saturate(4.5);
+}
+.tone[data-tone="vintage"] span {
+  filter: grayscale(1) sepia(0.75) brightness(1.1);
+}
+.tone:has(:checked) {
+  font-weight: 600;
+}
+.tone:has(:checked) span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tone:has(:focus-visible) span {
+  outline: 3px solid var(--text);
+}
+.pop .explore-switches {
+  width: 100%;
+}
+
+.airport > span {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+.airport-box.surprise b {
+  flex: 1;
+}
+.club {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.75rem;
+  padding: 0.75rem 0 1.75rem;
+  perspective: 60rem;
+}
+/* Metal in the color of its rank. The light follows the pointer. */
+.club-card {
+  --metal: linear-gradient(115deg, #1d4f91, #3f86cf 34%, #1b4a88 58%, #6fb0ea);
+  position: relative;
+  flex: none;
+  width: 21rem;
+  aspect-ratio: 1.586;
+  padding: 1.25rem 1.375rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: 1.125rem;
+  color: white;
+  background: var(--metal);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.55),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.3),
+    0 18px 40px rgb(0 0 0 / 0.42);
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform calc(420ms * var(--motion, 1)) var(--ease-liquid);
+}
+.club-card[data-tier="Silver"] {
+  --metal: linear-gradient(115deg, #7d8590, #d7dce3 34%, #8a929d 58%, #eef1f5);
+  color: #14181f;
+}
+.club-card[data-tier="Gold"] {
+  --metal: linear-gradient(115deg, #9c7223, #f0d07f 34%, #a87c2a 58%, #ffe9ac);
+  color: #2a1c02;
+}
+.club-card[data-tier="Platinum"] {
+  --metal: linear-gradient(115deg, #59606e, #b9c4d6 30%, #6d7484 55%, #d9d0e8 80%, #8fa6b8);
+  color: #0f131a;
+}
+.club-card[data-tier="Black"] {
+  --metal: linear-gradient(115deg, #050608, #33373f 34%, #0b0c0f 58%, #4a4f59);
+}
+.club-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--at-x, 25%) var(--at-y, 0%), rgb(255 255 255 / 0.5), transparent 46%);
+  mix-blend-mode: soft-light;
+}
+.club-card svg.jet {
+  position: absolute;
+  right: -2.5rem;
+  bottom: -3.5rem;
+  width: 15rem;
+  height: 15rem;
+  opacity: 0.13;
+  rotate: 45deg;
+}
+.club-card header {
+  display: flex;
+  justify-content: space-between;
+  font: 600 0.9375rem var(--font-display);
+}
+.club-card strong {
+  display: block;
+  font: 600 1.875rem / 1.1 var(--font-display);
+}
+.club-card footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.8125rem;
+}
+.club-next {
+  flex: 1;
+  min-width: 12rem;
+  display: grid;
+  gap: 0.5rem;
 }

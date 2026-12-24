@@ -127,6 +127,19 @@ Done by GitHub on machines of its own, for every release:
 - [ ] The .rpm. It is built, but not installed anywhere
 - [ ] Several monitors, and screen readers
 
+## Version 1.1.0
+
+Checked automatically, in the real app:
+
+- [x] The drop follows clicks and slides, and every theme can be read over black and white, light and dark
+- [x] Half a pull tears half of the stub, a whole one boards; a surprise destination is shown nowhere
+- [x] 13 touch and flight sounds: never loud, never starting sharply
+- [x] Icon and theme outlive a restart
+- [x] 119 frames per second in flight, 222 while turning over a city, 240 on Home, on an RTX 5080 laptop
+
+- [ ] Whether the new sounds are pleasant
+- [ ] Version 1.1.0 on macOS and Linux
+
 ## Known limits
 
 - Sharp photos cover the Netherlands, United States, Switzerland, Austria, Spain, France, the Czech
@@ -138,7 +151,6 @@ Done by GitHub on machines of its own, for every release:
 - No range was found for the A321-100 and 737-900.
 - Times on the boarding pass are in your own time zone.
 
-- Milestone 9, the release, isn't done. Their screens say so.
 - Clouds are one typical day, not today's weather.
 - The 8K pictures take about 300 MB of graphics memory, by calculation. Low quality takes far less.
 - In windows narrower than 992 px, or lower than 640 px, Home leaves out the day's figures.

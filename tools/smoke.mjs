@@ -592,6 +592,85 @@ const checks = {
     return app;
   },
 
+  async 'pass: the stub is torn off by hand, and a surprise stays one'(port) {
+    const app = await launch({ port });
+    await app.click('Create flight');
+    await app.run(`document.querySelector('.airport-box input').focus()`);
+    await app.type('AMS');
+    await until('the airport', async () => (await app.text()).includes('Amsterdam'));
+    await app.key('Enter', 'Enter');
+    await app.click('Draw a destination');
+    await until('the draw', async () => (await app.text()).includes('A surprise'));
+    await app.click('Get boarding pass');
+    await until('the pass', async () => (await app.text()).includes('???'));
+    await sleep(900);
+    const at = await app.run(`(() => { const r = document.querySelector('.pass-stub').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * 0.8 }; })()`);
+    const mouse = (type, by) => app.send('Input.dispatchMouseEvent', { type, x: at.x + by, y: at.y + by / 6, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const pull = async (from, to) => {
+      for (let by = from; by <= to; by += 10) await mouse('mouseMoved', by);
+    };
+    // Half a pull only tears half of it.
+    await mouse('mousePressed', 0);
+    await pull(0, 90);
+    await mouse('mouseReleased', 90);
+    await sleep(700);
+    assert.ok((await app.text()).includes('Boarding pass'), 'still on the ground');
+    const torn = await app.run(`Number(document.querySelector('.pass-stub').style.getPropertyValue('--torn'))`);
+    assert.ok(torn > 0.2 && torn < 0.7, `half torn: ${torn}`);
+    await mouse('mousePressed', 0);
+    await pull(0, 260);
+    await mouse('mouseReleased', 260);
+    await until('take-off', async () => (await app.text()).includes('End flight'), 6000);
+    const { flight } = kept(app.folder, 'session');
+    assert.equal(flight.mystery, true);
+    assert.ok(!(await app.text()).includes(flight.to.city), 'the destination is a secret');
+    return app;
+  },
+
+  async 'glass: the drop flows, slides and marks one thing'(port) {
+    const app = await launch({ port });
+    const drop = () => app.run(`(() => { const d = document.querySelector('.nav-items .flow-drop').getBoundingClientRect(); const c = document.querySelector('.nav-item[aria-current]').getBoundingClientRect(); return Math.abs(d.y - c.y) + Math.abs(d.height - c.height); })()`);
+    await app.click('Statistics');
+    await until('the drop at its place', async () => (await drop()) < 1.5);
+    // Pressed and slid along the bar, it opens what lies under it.
+    const middle = (name) => app.run(`(() => { const r = document.querySelector('[aria-label="${name}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const [from, to] = [await middle('Statistics'), await middle('Sound library')];
+    const mouse = (type, y) => app.send('Input.dispatchMouseEvent', { type, x: from.x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    await mouse('mousePressed', from.y);
+    for (let i = 1; i <= 10; i++) await mouse('mouseMoved', from.y + ((to.y - from.y) * i) / 10);
+    await mouse('mouseReleased', to.y);
+    await until('the other screen', () => app.run(`document.querySelector('.nav-item[aria-current]').getAttribute('aria-label') === 'Sound library'`));
+    await until('the drop there', async () => (await drop()) < 1.5);
+    // Touches are soft: never loud, never sharp.
+    const loud = await app.run(`(async () => {
+      const { makeRoom, makeSound } = globalThis.aeroflowTouch;
+      const found = {};
+      for (const what of ['press', 'select', 'pass', 'on', 'off', 'open', 'flow', 'board', 'takeoff', 'hold', 'resume', 'break', 'landed']) {
+        const context = new OfflineAudioContext(2, 48000 * 3, 48000);
+        makeSound(makeRoom(context, 0.6 ** 1.5 * 2.6), what);
+        const [samples] = [(await context.startRendering()).getChannelData(0)];
+        let [most, step] = [0, 0];
+        for (let i = 1; i < samples.length; i++) { most = Math.max(most, Math.abs(samples[i])); step = Math.max(step, Math.abs(samples[i] - samples[i - 1])); }
+        found[what] = [most, step];
+      }
+      return found;
+    })()`);
+    for (const [what, [most, step]] of Object.entries(loud)) {
+      assert.ok(most > 0.01 && most < 0.5, `${what} is as loud as it should be: ${most.toFixed(3)}`);
+      assert.ok(step < most * 0.3, `${what} starts softly: ${(step / most).toFixed(3)}`);
+    }
+    // Icon, theme and colors of the Earth outlive a restart.
+    await app.click('Settings');
+    await app.click('Paper Plane');
+    await app.click('Timeless');
+    await app.click('Harbor');
+    await until('both saved', () => { const p = kept(app.folder, 'preferences'); return p?.icon === 'plane' && p.theme === 'harbor'; });
+    await app.kill();
+    const again = await launch({ folder: app.folder, port: port + 7 });
+    assert.ok(await again.run(`document.querySelector('.title-bar img').src.endsWith('/icons/plane.svg')`));
+    return again;
+  },
+
   async 'tray: closing during a flight keeps it going, otherwise it quits'(port) {
     const folder = await seeded(port, { task: 'Tray', secs: 1500, left: 12 });
     const app = await launch({ folder, port });

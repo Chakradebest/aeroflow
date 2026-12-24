@@ -14,6 +14,7 @@ import {
   Settings,
   Ticket,
 } from 'lucide-react';
+import { Flow } from '../glass/flow';
 import { Glass } from '../glass/glass';
 import { change, open, type Screen, usePreferences, useScreen, useSession } from '../lib/state';
 
@@ -37,10 +38,10 @@ export function Navigation() {
   const { sidebarOpen } = usePreferences();
   const flying = useSession() !== null;
   return (
-    <Glass className="navigation" data-open={sidebarOpen} role="navigation" aria-label="Screens">
+    <Glass className="navigation" holds={sidebarOpen ? 'text' : 'icons'} data-open={sidebarOpen} role="navigation" aria-label="Screens">
       <button
         type="button"
-        className="nav-item"
+        className="nav-item nav-toggle"
         aria-expanded={sidebarOpen}
         aria-label={sidebarOpen ? 'Show icons only' : 'Show names'}
         data-tip="Show names"
@@ -49,7 +50,7 @@ export function Navigation() {
         <PanelLeft />
         <span>Hide names</span>
       </button>
-      <div className="nav-items">
+      <Flow axis="y" selected={screen} className="nav-items">
         {SCREENS.map(({ screen: to, label, icon: Icon, group }, index) => (
           <button
             key={to}
@@ -58,6 +59,7 @@ export function Navigation() {
             data-group-start={index > 0 && SCREENS[index - 1]?.group !== group}
             data-last={to === 'settings'}
             data-tip={label}
+            data-flow={screen === to ? 'on' : 'off'}
             aria-label={to === 'flight' && flying ? `${label}, in progress` : label}
             aria-current={screen === to ? 'page' : undefined}
             onClick={() => open(to)}
@@ -67,7 +69,7 @@ export function Navigation() {
             {to === 'flight' && flying && <i className="nav-live" />}
           </button>
         ))}
-      </div>
+      </Flow>
     </Glass>
   );
 }

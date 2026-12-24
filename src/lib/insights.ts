@@ -186,3 +186,20 @@ export function achievements(log: LogEntry[]): Achievement[] {
     return { ...goal, have, at };
   });
 }
+
+/** The membership card. It counts hours of focus and nothing else, so nobody is pushed to fly further. */
+export const TIERS = [
+  { name: 'Blue', hours: 0 },
+  { name: 'Silver', hours: 10 },
+  { name: 'Gold', hours: 40 },
+  { name: 'Platinum', hours: 120 },
+  { name: 'Black', hours: 300 },
+] as const;
+
+export function membership(log: LogEntry[]) {
+  const { secs, km, flights, cities } = totals(log);
+  const hours = secs / 3600;
+  const index = TIERS.findLastIndex((tier) => hours >= tier.hours);
+  const first = log.reduce<number | undefined>((least, { startedAt }) => Math.min(least ?? startedAt, startedAt), undefined);
+  return { tier: TIERS[index] ?? TIERS[0], next: TIERS[index + 1], hours, km, flights, cities, since: first };
+}

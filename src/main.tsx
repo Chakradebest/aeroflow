@@ -9,6 +9,7 @@ import { api } from './ipc';
 import './lib/platform';
 import { keepJournal } from './lib/journal';
 import { load } from './lib/state';
+import { startTouch } from './glass/touch';
 import { App } from './shell/app';
 import { Panel } from './shell/panel';
 
@@ -17,6 +18,7 @@ const root = createRoot(document.getElementById('root') as HTMLElement);
 try {
   await load();
   // The small window shows the same session in another way.
+  startTouch();
   const small = location.hash === '#panel';
   document.documentElement.dataset.window = small ? 'panel' : 'main';
   root.render(small ? <Panel /> : <App />);

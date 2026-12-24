@@ -49,6 +49,9 @@ pub struct Flight {
     /// What it sounded like: "cabin", "silent", or the name of a mix.
     #[serde(default)]
     pub sound: Option<String>,
+    /// The destination is a surprise until landing.
+    #[serde(default)]
+    pub mystery: bool,
 }
 
 const EARTH_KM: f64 = 6371.0088;
@@ -126,6 +129,7 @@ pub(crate) mod tests {
             seat: SeatWish::Window,
             seat_number: Some("23A".into()),
             sound: Some("cabin".into()),
+            mystery: false,
         }
     }
 

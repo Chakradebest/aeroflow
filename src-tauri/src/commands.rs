@@ -45,6 +45,7 @@ pub fn boot(backend: State<Backend>) -> Answer<Boot> {
 
 #[tauri::command]
 pub fn preferences_save(
+    app: AppHandle,
     backend: State<Backend>,
     preferences: tauri::ipc::Request<'_>,
 ) -> Answer<Preferences> {
@@ -54,9 +55,13 @@ pub fn preferences_save(
     let given = body.get("preferences").cloned().unwrap_or_default();
     backend.with(|desk| {
         let clean = Preferences::from_value(&given);
+        let worn = desk.preferences().icon;
         desk.store
             .save_preferences(&clean)
             .map_err(|error| error.to_string())?;
+        if clean.icon != worn {
+            crate::icon::wear(&app, &clean.icon, true);
+        }
         Ok(clean)
     })
 }
@@ -99,6 +104,7 @@ pub async fn preferences_import(app: AppHandle) -> Answer<Option<Preferences>> {
             .save_preferences(&preferences)
             .map_err(|error| error.to_string())
     })?;
+    crate::icon::wear(&app, &preferences.icon, true);
     Ok(Some(preferences))
 }
 

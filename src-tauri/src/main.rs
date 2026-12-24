@@ -2,8 +2,11 @@
 
 mod commands;
 mod desk;
+mod icon;
 mod keys;
 mod radar;
+#[cfg(windows)]
+mod shortcuts;
 
 use std::{path::PathBuf, sync::Mutex, thread, time::Duration};
 
@@ -180,6 +183,12 @@ fn main() {
             }
             app.manage(Backend(Mutex::new(desk)));
             tray(handle)?;
+            if let Ok(name) = handle
+                .state::<Backend>()
+                .with(|desk| Ok(desk.preferences().icon))
+            {
+                icon::wear(handle, &name, false);
+            }
             // On a small screen the usual size would reach beyond its edges.
             if let Some(window) = handle.get_webview_window("main")
                 && let (Ok(size), Ok(Some(screen))) =

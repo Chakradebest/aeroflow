@@ -1,3 +1,4 @@
+import { Armchair, Footprints, Gauge } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { NumberField, Segmented, Setting, Slider, Switch } from '../components/controls';
 import { Glass } from '../glass/glass';
@@ -14,7 +15,12 @@ import {
   useVersion,
 } from '../lib/state';
 import { CHROMIUM, KEY_STORE, SYSTEM_NAME } from '../lib/platform';
+import { Toolbar } from '../glass/toolbar';
+import { playMoment, playTouch } from '../sound/touch';
+import { ICON_GROUPS, iconUrl } from '../theme/icons';
+import { GROUPS, isPalette, PALETTES, paint } from '../theme/palettes';
 import { THEMES } from '../theme/themes';
+import { Tones } from './map-look';
 
 const SECTIONS = ['Appearance', 'Earth', 'Focus', 'General'] as const;
 type Section = (typeof SECTIONS)[number];
@@ -56,20 +62,29 @@ function Appearance() {
   const { accent } = useTheme();
   const { theme, surface, motion } = preferences;
   const custom = preferences.customBackground;
-  const names = [...Object.keys(THEMES), 'custom'] as ThemeName[];
+  const sets = ['AeroFlow', ...GROUPS.map(({ name }) => name)];
+  const palette = isPalette(theme) ? theme : undefined;
+  const [set, setSet] = useState(GROUPS.find(({ palettes }) => theme in palettes)?.name ?? 'AeroFlow');
+  const group = GROUPS.find(({ name }) => name === set);
+  const names = (group ? Object.keys(group.palettes) : [...Object.keys(THEMES), 'custom']) as ThemeName[];
   return (
     <>
       <Group title="Theme">
+        <Segmented label="Kind of theme" options={sets.map((value) => ({ value, label: value }))} value={set} onChange={setSet} />
+        <p className="hint">{group ? `${group.about}.` : 'The sky at different hours.'}</p>
         <div className="themes" role="radiogroup" aria-label="Theme">
           {names.map((name) => {
-            const look = name === 'custom' ? undefined : THEMES[name];
+            const look = name === 'custom' ? undefined : isPalette(name) ? paint(name, preferences.customLight) : THEMES[name];
             return (
               <label key={name} className="theme">
                 <input
                   type="radio"
                   name="theme"
                   checked={theme === name}
-                  onChange={() => change({ theme: name })}
+                  onChange={() => {
+                    playTouch('select');
+                    change({ theme: name });
+                  }}
                 />
                 <span
                   className="theme-sky"
@@ -90,6 +105,7 @@ function Appearance() {
             );
           })}
         </div>
+        {palette && !PALETTES[palette].alwaysDark && <LightSurfaces />}
         {theme === 'custom' && (
           <>
             <Setting label="Background" hint="The sky and the glass are mixed from this color.">
@@ -100,13 +116,7 @@ function Appearance() {
                 onChange={(event) => change({ customBackground: event.target.value })}
               />
             </Setting>
-            <Setting label="Light surfaces">
-              <Switch
-                label="Light surfaces"
-                checked={preferences.customLight}
-                onChange={(customLight) => change({ customLight })}
-              />
-            </Setting>
+            <LightSurfaces />
           </>
         )}
         <Setting
@@ -128,7 +138,11 @@ function Appearance() {
           </span>
         </Setting>
       </Group>
+      <Group title="App icon">
+        <Icons />
+      </Group>
       <Group title="Glass">
+        <GlassBench />
         <Setting
           label="Material"
           hint={surface === 'liquid' && !CHROMIUM ? `On ${SYSTEM_NAME} liquid glass looks frosted, because its web engine can't bend light.` : MATERIAL[surface]}
@@ -160,14 +174,23 @@ function Appearance() {
             onChange={(blur) => change({ blur })}
           />
         </Setting>
-        <Setting label="Refraction" hint="How far the rim bends what is behind it.">
-          <Slider
-            label="Refraction"
-            value={preferences.refraction}
-            disabled={surface !== 'liquid'}
-            onChange={(refraction) => change({ refraction })}
-          />
-        </Setting>
+        {surface === 'liquid' && CHROMIUM && (
+          <>
+            <Setting label="Kind of glass">
+              <Segmented
+                label="Kind of glass"
+                value={GLASSES.find(({ look }) => Object.entries(look).every(([key, value]) => preferences[key as keyof Preferences] === value))?.label ?? ''}
+                options={GLASSES.map(({ label }) => ({ value: label, label }))}
+                onChange={(next) => change(GLASSES.find(({ label }) => label === next)?.look ?? {})}
+              />
+            </Setting>
+            {OPTICS.map(({ key, label, hint, max, unit }) => (
+              <Setting key={key} label={label} hint={hint}>
+                <Slider label={label} max={max ?? 100} unit={unit ?? '%'} value={preferences[key]} onChange={(value) => change({ [key]: value })} />
+              </Setting>
+            ))}
+          </>
+        )}
       </Group>
       <Group title="Size and motion">
         <Setting label="Interface size">
@@ -205,6 +228,78 @@ function Appearance() {
   );
 }
 
+function LightSurfaces() {
+  const { customLight } = usePreferences();
+  return (
+    <Setting label="Light version" hint="A bright sky and light glass.">
+      <Switch label="Light version" checked={customLight} onChange={(next) => change({ customLight: next })} />
+    </Setting>
+  );
+}
+
+function Icons() {
+  const { icon } = usePreferences();
+  return (
+    <div role="radiogroup" aria-label="App icon">
+      {ICON_GROUPS.map((group) => (
+        <div key={group.name} className="icon-group">
+          <h3>{group.name}</h3>
+          <div className="icons">
+            {Object.entries(group.icons).map(([id, label]) => (
+              <label key={id} className="icon-choice">
+                <input type="radio" name="icon" checked={icon === id} onChange={() => change({ icon: id })} />
+                <img src={iconUrl(id)} alt="" draggable={false} />
+                {label}
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Glass over something worth bending, to try the settings on. */
+function GlassBench() {
+  const [way, setWay] = useState(0);
+  return (
+    <div className="glass-bench">
+      <Toolbar label="Try the glass">
+        {(
+          [
+            [Armchair, 'Sit'],
+            [Footprints, 'Walk'],
+            [Gauge, 'Cockpit'],
+          ] as const
+        ).map(([Icon, label], index) => (
+          <button key={label} type="button" className="button quiet" aria-pressed={way === index} onClick={() => setWay(index)}>
+            <Icon />
+            {label}
+          </button>
+        ))}
+      </Toolbar>
+    </div>
+  );
+}
+
+const OPTICS: { key: 'refraction' | 'glassDepth' | 'glassDispersion' | 'glassSplay' | 'glassLight' | 'glassAngle'; label: string; hint: string; max?: number; unit?: string }[] = [
+  { key: 'refraction', label: 'Refraction', hint: 'How far the rim bends what is behind it.' },
+  { key: 'glassDepth', label: 'Depth', hint: 'How thick the glass looks.' },
+  { key: 'glassDispersion', label: 'Dispersion', hint: 'How much the rim splits light into colors.' },
+  { key: 'glassSplay', label: 'Splay', hint: 'How far the bending reaches toward the middle.' },
+  { key: 'glassLight', label: 'Light', hint: 'How brightly the rim shines.' },
+  { key: 'glassAngle', label: 'Light angle', hint: 'Where that light comes from.', max: 360, unit: '°' },
+];
+const glass = (refraction: number, glassDepth: number, glassDispersion: number, glassSplay: number, glassLight: number, glassAngle: number, blur: number) => ({
+  ...{ refraction, glassDepth, glassDispersion, glassSplay, glassLight, glassAngle, blur },
+});
+const GLASSES = [
+  { label: 'Standard', look: glass(75, 55, 35, 25, 80, 140, 20) },
+  { label: 'Crystal', look: glass(100, 70, 70, 45, 100, 135, 0) },
+  { label: 'Water', look: glass(85, 100, 15, 90, 70, 160, 6) },
+  { label: 'Ice', look: glass(45, 40, 30, 20, 85, 120, 60) },
+];
+
 const MATERIAL = {
   liquid: 'Bends light at the edge. Uses the graphics card most.',
   frosted: 'Blurs what is behind it.',
@@ -212,7 +307,7 @@ const MATERIAL = {
 };
 
 function EarthSettings() {
-  const { earthQuality, earthTurns, earthClouds, frameRate, renderScale, shadows, smoothEdges } = usePreferences();
+  const { earthQuality, earthColor, earthTurns, earthClouds, frameRate, renderScale, shadows, smoothEdges } = usePreferences();
   const works = useEarthWorks();
   return (
     <>
@@ -224,6 +319,9 @@ function EarthSettings() {
           works without it.
         </p>
       )}
+      <Setting label="Colors" hint="Of the Earth behind the screens. In flight, choose them under Map.">
+        <Tones label="Colors of the Earth" value={earthColor} onChange={(next) => change({ earthColor: next })} />
+      </Setting>
       <Setting label="Quality" hint={QUALITY[earthQuality]}>
         <Segmented
           label="Quality"
@@ -414,6 +512,33 @@ function Focus() {
   );
 }
 
+function Sounds() {
+  const { touchSounds, momentSounds, touchVolume, playful } = usePreferences();
+  return (
+    <Group title="Sounds and moments">
+      <Setting label="Liquid glass sounds" hint="Water drops and a singing bowl when you press, slide and switch.">
+        <Switch label="Liquid glass sounds" checked={touchSounds} onChange={(next) => change({ touchSounds: next })} />
+      </Setting>
+      <Setting label="Flight chimes" hint="At boarding, take-off, breaks and landing.">
+        <Switch
+          label="Flight chimes"
+          checked={momentSounds}
+          onChange={(next) => {
+            change({ momentSounds: next });
+            if (next) playMoment('landed');
+          }}
+        />
+      </Setting>
+      <Setting label="Volume" hint="Apart from the cabin and weather in the Sound library.">
+        <Slider label="Volume of touches and chimes" value={touchVolume} disabled={!touchSounds && !momentSounds} onChange={(next) => change({ touchVolume: next })} />
+      </Setting>
+      <Setting label="Celebrate landings" hint="A little paper in the air when a flight is completed.">
+        <Switch label="Celebrate landings" checked={playful} onChange={(next) => change({ playful: next })} />
+      </Setting>
+    </Group>
+  );
+}
+
 function General() {
   const { name, keepInTray } = usePreferences();
   const version = useVersion();
@@ -431,6 +556,7 @@ function General() {
           />
         </Setting>
       </Group>
+      <Sounds />
       <Group title="Window">
         <Setting
           label="Keep flying when closed"

@@ -7,14 +7,15 @@ import {
   type TilingScheme,
   WebMercatorTilingScheme,
 } from '@cesium/engine';
-import type { MapOrder } from './drawing';
+import type { Tone } from '../ipc';
+import { type MapOrder, toned } from './drawing';
 import { work } from './pool';
 import { AERIAL, OSM_CREDIT, SENTINEL } from './sources';
 
 type Picture = ImageBitmap | OffscreenCanvas;
 
 /** Cesium asks again later for whatever gets `undefined`. */
-const MOST_AT_ONCE = 28;
+const MOST_AT_ONCE = 72;
 
 const canvas = (width: number, height = width) => new OffscreenCanvas(width, height);
 const paper = (from: OffscreenCanvas) => from.getContext('2d') as OffscreenCanvasRenderingContext2D;
@@ -81,7 +82,7 @@ export class PictureLayer extends Layer {
   override readonly hasAlphaChannel = false;
   private readonly picture: Promise<Picture>;
 
-  constructor(picture: Promise<Picture>, width: number, credit: string) {
+  constructor(picture: Promise<Picture>, width: number, credit: string, private readonly tone: Tone = 'natural') {
     // Two squares side by side at level 0.
     super(new GeographicTilingScheme(), Math.log2(width / 512), new Credit(credit, true));
     this.picture = picture;
@@ -92,7 +93,7 @@ export class PictureLayer extends Layer {
     const size = picture.height / 2 ** z;
     const made = canvas(256);
     paper(made).drawImage(picture, x * size, y * size, size, size, 0, 0, 256, 256);
-    return made;
+    return toned(made, this.tone);
   }
 }
 
@@ -134,13 +135,13 @@ export class PhotoLayer extends Layer {
     [SENTINEL, ...AERIAL].map(({ id, credit }) => [id, new Credit(credit, true)]),
   );
 
-  constructor() {
+  constructor(private readonly tone: Tone) {
     super(new WebMercatorTilingScheme(), 19, new Credit(SENTINEL.credit, true));
   }
 
   protected async make(x: number, y: number, z: number): Promise<Picture> {
     const names = this.getTileCredits(x, y, z);
-    const { picture, source } = await work('photo', { x, y, z });
+    const { picture, source } = await work('photo', { x, y, z, tone: this.tone });
     const credit = this.credits.get(source);
     if (credit && names.length === 0) names.push(credit);
     return picture;

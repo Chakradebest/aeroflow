@@ -9,7 +9,8 @@ off, and work while the real Earth passes your window.
 
 | | |
 |---|---|
-| ![A Boeing 787-9 above the Alps](docs/images/outside.webp) | ![The captain's seat of an Airbus A350](docs/images/cockpit.webp) |
+| ![Home, with the Earth as it is lit right now](docs/images/home.webp) | ![The flat map, straight above the aircraft](docs/images/flat.webp) |
+| ![A Boeing 787-9 above the Alps](docs/images/outside.webp) | ![The captain's seat of an Airbus A380](docs/images/cockpit.webp) |
 | ![First Class suites on the upper deck of an A380](docs/images/first-class.webp) | ![Real aircraft over Europe on the live radar](docs/images/radar.webp) |
 
 ## What it does
@@ -20,12 +21,15 @@ while the window is minimized, frozen or closed to the tray, and recovers after 
 **Flights.** 4,009 real airports, 13 airlines with the aircraft they really fly, a boarding pass, and a choice
 between your own session length and the time the real flight takes.
 
-**The outside.** Real terrain, 3D buildings and aerial photos below you, seen by nine cameras.
+**The outside.** Real terrain, 3D buildings and aerial photos below you, seen by nine cameras, or a flat map from
+straight above. In five colors, from vivid to mono.
 
 **The aircraft.** 34 types in the colors of 13 airlines, checked against the makers' own drawings.
 
 **The inside.** 97 cabins with seat maps. Every seat has its own view, with the wing where it belongs. Walk
 through the cabin, or take the captain's seat in one of 14 real flight decks.
+
+**Liquid glass.** 31 themes, 24 app icons, and controls that flow, stretch and sound like water.
 
 **Sound.** 12 aircraft cabins and 10 kinds of weather and noise, with a mixer and your own mixes.
 
@@ -71,7 +75,7 @@ npm run app
 | `cargo test` | Timer, planned departures, settings and storage |
 | `npm test` | Routes, cabins, radar, sounds, statistics, contrast |
 | `npm run assets` | Models, and whether every file has an origin and a license |
-| `npm run app:debug`, then `npm run smoke` | The real app, on Windows: 19 scenarios, including crashes |
+| `npm run app:debug`, then `npm run smoke` | The real app, on Windows: 21 scenarios, including crashes |
 
 GitHub builds the installers for all three systems, installs each one and starts it before a release.
 

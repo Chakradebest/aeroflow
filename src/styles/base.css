@@ -1,12 +1,12 @@
 /* Colors, --tint-share, --frost and --motion are set by theme/themes.ts. */
 :root {
   --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--titles, "Segoe UI Variable Display"), "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   /* Drawn for Airbus cockpit displays. Only for times and other readings. */
   --font-figures: "B612 Mono", "Cascadia Mono", Consolas, monospace;
 
-  --radius-control: 0.625rem;
-  --radius-pane: 1.375rem;
+  --radius-control: calc(0.75rem * var(--corners, 1));
+  --radius-pane: calc(1.625rem * var(--corners, 1));
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   /* Overshoots a little, as something soft would. For glass only. */
@@ -16,6 +16,8 @@
   --slow: calc(620ms * var(--motion, 1));
 
   --rail: 4rem;
+  /* What the navigation takes from the screens beside it. */
+  --beside: var(--rail);
   --gap: 1rem;
   --title-bar: 2.5rem;
 
@@ -23,6 +25,12 @@
   --fill: color-mix(in srgb, var(--text) 8%, transparent);
   --fill-strong: color-mix(in srgb, var(--text) 14%, transparent);
   --control-line: color-mix(in srgb, var(--text) 52%, var(--tint));
+}
+
+@media (min-width: 78rem) {
+  :root:has(.navigation[data-open="true"]) {
+    --beside: 13.5rem;
+  }
 }
 
 :root[data-scheme="dark"] {
@@ -171,9 +179,12 @@ svg.lucide {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-left: 1.5rem;
+  padding-left: 1.125rem;
 }
 .title-bar-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   font: 600 0.8125rem var(--font-display);
 }
 .window-buttons {
@@ -192,11 +203,7 @@ svg.lucide {
   background: #c42b1c;
   color: white;
 }
-.window-buttons ::placeholder {
-  color: var(--quiet);
-  opacity: 1;
-}
-svg.lucide {
+.window-buttons svg.lucide {
   width: 0.9375rem;
   height: 0.9375rem;
 }
@@ -206,7 +213,7 @@ svg.lucide {
 
 .screen {
   position: fixed;
-  inset: var(--title-bar) 0 0 calc(var(--rail) + var(--gap) * 2);
+  inset: var(--title-bar) 0 0 calc(var(--beside) + var(--gap) * 2);
   padding: 0.5rem var(--gap) var(--gap) 0;
   /* The Earth between the panes stays within reach of the pointer. */
   pointer-events: none;
@@ -234,4 +241,10 @@ svg.lucide {
   .backdrop canvas {
     display: none;
   }
+}
+
+.title-bar-name img {
+  width: 1.25rem;
+  height: 1.25rem;
+  pointer-events: none;
 }

@@ -2,9 +2,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Copy, Minus, PictureInPicture2, Square, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../ipc';
-import { attempt } from '../lib/state';
+import { attempt, usePreferences } from '../lib/state';
+import { iconUrl } from '../theme/icons';
 
 export function TitleBar() {
+  const { icon } = usePreferences();
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
     const look = () => void getCurrentWindow().isMaximized().then(setMaximized);
@@ -16,6 +18,7 @@ export function TitleBar() {
   return (
     <header className="title-bar" data-tauri-drag-region>
       <span className="title-bar-name" data-tauri-drag-region>
+        <img src={iconUrl(icon)} alt="" />
         AeroFlow
       </span>
       <div className="window-buttons">

@@ -62,6 +62,8 @@ function model(path, { most, faces, materials = [], nodes = [], light }) {
   return gltf;
 }
 
+for (const file of readdirSync('public/icons')) describe('icons', file);
+
 // Aircraft: nose along +X, in meters, as long and as wide as the real one.
 const known = new Map(Object.entries(JSON.parse(readFileSync('tools/aircraft/dimensions.json', 'utf8'))));
 const paints = JSON.parse(readFileSync('src/aircraft/paints.json', 'utf8'));

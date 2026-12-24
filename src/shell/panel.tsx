@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Maximize2, Pause, Play, X } from 'lucide-react';
 import { Figures } from '../components/figures';
+import { goalOf } from '../flight/draft';
 import { api } from '../ipc';
 import { attempt, useSession } from '../lib/state';
 import { clock, clockSeconds, elapsedMs, positionAt } from '../lib/time';
@@ -29,7 +30,7 @@ export function Panel() {
               : position && position.phase.kind !== 'focus'
                 ? 'Break'
                 : flight
-                  ? `${flight.from.code} – ${flight.to.code}`
+                  ? `${flight.from.code} – ${goalOf(flight).code}`
                   : 'Focus'}
         </small>
       </div>

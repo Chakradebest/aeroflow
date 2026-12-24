@@ -236,6 +236,15 @@ impl Desk {
     }
 }
 
+/// Where to, unless that is a surprise.
+fn goal(flight: &aeroflow_core::Flight) -> &str {
+    if flight.mystery {
+        "a surprise"
+    } else {
+        &flight.to.city
+    }
+}
+
 pub fn words_for(event: &Event) -> Option<(String, String)> {
     match event {
         Event::Landed(done) if done.outcome == Outcome::Completed => {
@@ -254,7 +263,7 @@ pub fn words_for(event: &Event) -> Option<(String, String)> {
         }
         Event::Boarded(departure) => {
             let title = match &departure.flight {
-                Some(flight) => format!("{} to {} has left", flight.number, flight.to.city),
+                Some(flight) => format!("{} to {} has left", flight.number, goal(flight)),
                 None => "Your session has started".into(),
             };
             let body = if departure.task.is_empty() {
@@ -268,7 +277,7 @@ pub fn words_for(event: &Event) -> Option<(String, String)> {
             "Missed departure".into(),
             match &departure.flight {
                 Some(flight) => {
-                    format!("{} to {} left without you.", flight.number, flight.to.city)
+                    format!("{} to {} left without you.", flight.number, goal(flight))
                 }
                 None => "A planned session wasn't started.".into(),
             },

@@ -1,4 +1,7 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type PointerEvent, type ReactNode, useEffect, useId, useRef } from 'react';
+import { Flow } from '../glass/flow';
+import { Drop } from '../glass/glass';
+import { playTouch } from '../sound/touch';
 
 export function Segmented<T extends string | number>({
   label,
@@ -13,9 +16,9 @@ export function Segmented<T extends string | number>({
 }) {
   const name = useId();
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <Flow axis="x" selected={String(value)} className="segmented" role="radiogroup" aria-label={label}>
       {options.map((option) => (
-        <label key={option.value}>
+        <label key={option.value} data-flow={option.value === value ? 'on' : 'off'}>
           <input
             type="radio"
             name={name}
@@ -25,7 +28,7 @@ export function Segmented<T extends string | number>({
           <span>{option.label}</span>
         </label>
       ))}
-    </div>
+    </Flow>
   );
 }
 
@@ -50,6 +53,10 @@ export function Setting({
   );
 }
 
+/**
+ * The knob is solid at rest. Held, it grows past its track and turns into a clear lens. It can be
+ * dragged as well as clicked, and works by keyboard like any checkbox.
+ */
 export function Switch({
   label,
   checked,
@@ -59,15 +66,58 @@ export function Switch({
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const track = useRef<HTMLSpanElement>(null);
+  const knob = useRef<HTMLDivElement>(null);
+  const press = useRef<{ x: number; at: number; most: number; dragged: boolean } | undefined>(undefined);
+  /** A drag already decided. The click that follows it must not decide again. */
+  const decided = useRef(false);
+  const turn = (on: boolean) => {
+    playTouch(on ? 'on' : 'off');
+    onChange(on);
+  };
+  const letGo = (cancelled: boolean) => {
+    const { current: held } = press;
+    press.current = undefined;
+    if (!held || !knob.current || !track.current) return;
+    knob.current.dataset.lifted = 'false';
+    track.current.style.removeProperty('--place');
+    if (!held.dragged) return;
+    decided.current = true;
+    setTimeout(() => {
+      decided.current = false;
+    });
+    const on = cancelled ? checked : held.at > held.most / 2;
+    if (on !== checked) turn(on);
+  };
   return (
-    <input
-      type="checkbox"
-      role="switch"
-      className="switch"
-      aria-label={label}
-      checked={checked}
-      onChange={(event) => onChange(event.target.checked)}
-    />
+    <span ref={track} className="switch" data-on={checked}>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={label}
+        checked={checked}
+        onChange={(event) => !decided.current && turn(event.target.checked)}
+        onPointerDown={(event: PointerEvent<HTMLInputElement>) => {
+          if (event.button !== 0 || !knob.current || !track.current) return;
+          const most = track.current.clientWidth - knob.current.offsetWidth - 2 * knob.current.offsetLeft;
+          press.current = { x: event.clientX, at: checked ? most : 0, most, dragged: false };
+          event.currentTarget.setPointerCapture(event.pointerId);
+          knob.current.dataset.lifted = 'true';
+        }}
+        onPointerMove={(event) => {
+          const { current: held } = press;
+          if (!held) return;
+          const by = event.clientX - held.x;
+          if (!held.dragged && Math.abs(by) < 4) return;
+          held.dragged = true;
+          held.at = Math.min(Math.max((checked ? held.most : 0) + by, 0), held.most);
+          track.current?.style.setProperty('--place', `${held.at}px`);
+        }}
+        onPointerUp={() => letGo(false)}
+        onPointerCancel={() => letGo(true)}
+      />
+      <Drop ref={knob} className="knob" data-lifted="false" />
+    </span>
   );
 }
 
@@ -90,16 +140,34 @@ export function Slider({
   disabled?: boolean;
   onChange: (value: number) => void;
 }) {
+  const knob = useRef<HTMLDivElement>(null);
+  const lift = (on: boolean) => {
+    if (knob.current) knob.current.dataset.lifted = String(on);
+  };
+  const share = (value - min) / (max - min);
   return (
     <div className="slider">
-      <input
-        type="range"
-        aria-label={label}
-        aria-valuetext={`${value}${unit}`}
-        {...{ min, max, step, value, disabled }}
-        style={{ '--at': `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties}
-        onChange={(event) => onChange(event.target.valueAsNumber)}
-      />
+      <span className="slider-track" data-disabled={disabled} style={{ '--share': share } as React.CSSProperties}>
+        <input
+          type="range"
+          aria-label={label}
+          aria-valuetext={`${value}${unit}`}
+          {...{ min, max, step, value, disabled }}
+          onChange={(event) => {
+            const next = event.target.valueAsNumber;
+            const place = (next - min) / (max - min);
+            // A drop for every twentieth, not for every step.
+            if (Math.round(place * 20) !== Math.round(share * 20)) playTouch('pass', place);
+            onChange(next);
+          }}
+          onPointerDown={() => lift(true)}
+          onPointerUp={() => lift(false)}
+          onPointerCancel={() => lift(false)}
+          onLostPointerCapture={() => lift(false)}
+          onBlur={() => lift(false)}
+        />
+        <Drop ref={knob} className="knob" data-lifted="false" />
+      </span>
       <output>
         {value}
         {unit}

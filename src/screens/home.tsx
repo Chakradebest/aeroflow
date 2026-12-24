@@ -1,5 +1,6 @@
 import { ArrowRight, PlaneTakeoff } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
+import { goalOf } from '../flight/draft';
 import { Figures } from '../components/figures';
 import { Glass } from '../glass/glass';
 import { api, type Session, type Summary } from '../ipc';
@@ -121,7 +122,7 @@ function Aloft({ session }: { session: Session }) {
         <h2>{session.task || 'Focus flight'}</h2>
         <p className="quiet">
           {paused ? 'On hold' : 'In the air'}
-          {session.flight && `, ${session.flight.from.city} to ${session.flight.to.city}`}
+          {session.flight && `, ${session.flight.from.city} to ${goalOf(session.flight).city}`}
         </p>
       </div>
       <time className="aloft-clock">

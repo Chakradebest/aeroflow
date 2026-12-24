@@ -6,6 +6,8 @@
  */
 const AIR = /* glsl */ `
   uniform vec3 sun, air;
+  /** A hue for everything and how much of it. Below zero: stronger colors instead. */
+  uniform vec4 tone;
   const float TOP = 1.032;
   const float HR = 0.0040;
   const float HM = 0.0016;
@@ -77,7 +79,10 @@ const AIR = /* glsl */ `
   /** As film does: bright parts lose contrast instead of clipping. */
   vec3 develop(vec3 light) {
     light *= 0.92;
-    return clamp((light * (2.51 * light + 0.03)) / (light * (2.43 * light + 0.59) + 0.14), 0.0, 1.0);
+    vec3 made = clamp((light * (2.51 * light + 0.03)) / (light * (2.43 * light + 0.59) + 0.14), 0.0, 1.0);
+    float gray = dot(made, vec3(0.3, 0.6, 0.1));
+    if (tone.a < 0.0) return clamp(mix(vec3(gray), made, 1.0 - tone.a), 0.0, 1.0);
+    return clamp(mix(made, gray * tone.rgb, tone.a), 0.0, 1.0);
   }
 `;
 

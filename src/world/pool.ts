@@ -5,7 +5,7 @@ type Order<Name extends keyof Jobs> = Parameters<Jobs[Name]>[0];
 type Result<Name extends keyof Jobs> = Awaited<ReturnType<Jobs[Name]>>;
 
 /** More would only wait for the same connection, and warm the computer. */
-const THREADS = Math.max(2, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 4)));
+const THREADS = Math.max(2, Math.min(6, Math.floor((navigator.hardwareConcurrency || 4) / 3)));
 
 const workers: Worker[] = [];
 const waiting = new Map<number, { done: (result: never) => void; failed: (error: Error) => void }>();

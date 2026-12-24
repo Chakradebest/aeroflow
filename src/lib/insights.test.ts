@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { LogEntry } from '../ipc';
 import { achievements, longestStreak, matches, NO_FILTER, periods, ranking, totals } from './insights';
+import { membership } from './insights';
 
 const place = (code: string, city: string) => ({ code, city, name: city, lat: 0, lon: 0 });
 let next = 1;
@@ -75,4 +76,12 @@ describe('achievements', () => {
     expect(of(LOG, 'night')?.have).toBe(2);
     expect(achievements([]).every(({ have, at }) => have === 0 && at === undefined)).toBe(true);
   });
+});
+
+test('the membership card counts hours, and says what comes next', () => {
+  const entry = (hours: number) => ({ id: 1, startedAt: 1_000, endedAt: 2_000, focusSecs: hours * 3600, outcome: 'completed' as const, task: '', category: '', plan: { kind: 'open' as const }, flight: null, flownKm: null });
+  expect(membership([]).tier.name).toBe('Blue');
+  expect(membership([entry(9.9)]).next?.name).toBe('Silver');
+  expect(membership([entry(30), entry(10)]).tier.name).toBe('Gold');
+  expect(membership([entry(900)]).next).toBeUndefined();
 });

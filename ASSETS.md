@@ -6,6 +6,8 @@ The MIT license covers AeroFlow's code. It does not cover the files below, unles
 |---|---|---|
 | `public/earth/day.webp`, `water.webp` | [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/), August 2004, 21600 × 10800. Scaled to 8192 × 4096 and sharpened; the water mask is derived from it | Free to use with credit: NASA Earth Observatory |
 | `public/earth/lights.webp` | [Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/), 13500 × 6750. Scaled, and reduced to the lamps alone | Free to use with credit: NASA Earth Observatory |
+| `public/icons/*.svg`, `src-tauri/icons/*` | Drawn by code in `tools/icons/draw.mjs`. The tile and four drawings (rocket, crayon texture, paper plane, compass) come from Sorty, a project of the same author | MIT |
+| `public/earth/swatch.webp` | A detail of `day.webp` | Free to use with credit: NASA Earth Observatory |
 | `public/earth/clouds.webp` | [8K Earth clouds](https://www.solarsystemscope.com/textures/), Solar System Scope. Converted to grayscale WebP | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `public/earth/height.png` | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), zoom 4, turned into a relief map by `tools/earth_height.py` | Open data. Sources there include SRTM, GMTED2010 and ETOPO1; [credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) |
 | `src/data/airports.json` | [OurAirports](https://ourairports.com/data/), 23 December 2026. Only airports with scheduled flights and an IATA code | Public domain |

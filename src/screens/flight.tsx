@@ -1,11 +1,13 @@
-import { Pause, PlaneLanding, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Map as MapIcon, Pause, PlaneLanding, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { Place } from '../cabin/cabin';
 import { CabinCanvas } from '../cabin/cabin-canvas';
 import { layoutOf, type Seat, seatById, seatFor } from '../cabin/layout';
 import { Confirm, Slider } from '../components/controls';
 import { Figures } from '../components/figures';
+import { PopButton } from '../components/pop';
 import { Glass } from '../glass/glass';
+import { Toolbar } from '../glass/toolbar';
 import { api, type Phase, type Session } from '../ipc';
 import {
   attempt,
@@ -28,6 +30,7 @@ import { clock, clockSeconds, duration, elapsedMs, positionAt, timeOfDay } from 
 import { useNow } from '../lib/use-now';
 import { Comfort, comfort } from './cabin';
 import { FlightCard } from './flight-card';
+import { MapLook } from './map-look';
 
 const PHASES: Record<Phase['kind'], string> = {
   focus: 'Focus',
@@ -75,15 +78,6 @@ function OnGround() {
 /** The outline of a cabin window, starting at the top and running clockwise. */
 const WINDOW = 'M150 4 A146 146 0 0 1 296 150 V270 A146 146 0 0 1 4 270 V150 A146 146 0 0 1 150 4';
 
-const OUTSIDE: Look = {
-  mode: 'satellite',
-  buildings: true,
-  places: false,
-  airports: false,
-  borders: false,
-  roads: false,
-  realLight: false,
-};
 /** Not used in flight, where the aircraft decides. */
 const ANYWHERE = { lon: 0, lat: 0, height: 10_000 };
 
@@ -93,6 +87,7 @@ type Watching = Exclude<Camera, 'inside'> | Inside;
 type Where = Watching | 'globe';
 const VIEWS: { value: Where; label: string }[] = [
   { value: 'globe', label: 'Whole globe' },
+  { value: 'flat', label: 'Flat map' },
   { value: 'seat', label: 'My seat' },
   { value: 'walk', label: 'Walk in the cabin' },
   { value: 'cockpit', label: 'Cockpit' },
@@ -112,7 +107,7 @@ let watched: Watching = 'seat';
 
 function InFlight({ session }: { session: Session }) {
   const outside = useOutside() && session.flight !== null;
-  const { online } = usePreferences();
+  const { online, mapMode, mapColor, mapNames, mapBorders, mapRoads } = usePreferences();
   const paused = session.pausedAt !== null;
   const now = useNow(!paused);
   const [problem, setProblem] = useState('');
@@ -121,6 +116,20 @@ function InFlight({ session }: { session: Session }) {
   const [visiting, setVisiting] = useState<Seat>();
   const [, refresh] = useState(0);
   const { flight } = session;
+  const look = useMemo<Look>(
+    () => ({
+      mode: mapMode,
+      color: mapColor,
+      buildings: true,
+      // Beside the aircraft, names would only float in the air.
+      places: mapNames && camera === 'flat',
+      airports: mapNames && camera === 'flat',
+      borders: mapBorders && (camera === 'flat' || mapMode !== 'satellite'),
+      roads: mapRoads,
+      realLight: false,
+    }),
+    [mapMode, mapColor, mapNames, mapBorders, mapRoads, camera],
+  );
   const place = useMemo<Place | undefined>(() => {
     if (!flight || !isInside(camera)) return undefined;
     if (camera === 'cockpit') return { kind: 'cockpit' };
@@ -177,7 +186,7 @@ function InFlight({ session }: { session: Session }) {
     <div className="in-flight" data-paused={paused} data-route={session.flight !== null} data-outside={outside} data-inside={outside && place !== undefined}>
       {outside && flight && (online || !place) && (
         <WorldView
-          look={OUTSIDE}
+          look={look}
           start={ANYWHERE}
           flight={{ flight, session }}
           camera={isInside(camera) ? 'inside' : camera}
@@ -258,7 +267,7 @@ function InFlight({ session }: { session: Session }) {
           <AwayNotice session={session} />
         </Glass>
       ) : (
-        <Glass className="flight-bar" role="toolbar" aria-label="Flight">
+        <Toolbar className="flight-bar" label="Flight">
           <button
             type="button"
             className="button primary large"
@@ -290,9 +299,14 @@ function InFlight({ session }: { session: Session }) {
               ))}
             </select>
           )}
+          {session.flight && online && (
+            <PopButton label="Map" title="What the Earth looks like" icon={<MapIcon />}>
+              <MapLook />
+            </PopButton>
+          )}
           <SoundButton />
           <FullscreenButton />
-        </Glass>
+        </Toolbar>
       )}
       {session.flight && session.totalSecs !== null && (
         <FlightCard flight={session.flight} share={elapsed / 1000 / session.totalSecs} />
@@ -339,57 +353,29 @@ function InFlight({ session }: { session: Session }) {
 
 /** Volume and choice of sound, without leaving the flight. */
 function SoundButton() {
-  const [shown, setShown] = useState(false);
   const { soundVolume } = usePreferences();
   const { playing } = useMixer();
-  const place = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!shown) return;
-    const away = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !place.current?.contains(event.target as Node)) setShown(false);
-    };
-    addEventListener('pointerdown', away);
-    addEventListener('keydown', away);
-    return () => {
-      removeEventListener('pointerdown', away);
-      removeEventListener('keydown', away);
-    };
-  }, [shown]);
   return (
-    <div className="sound-button" ref={place}>
-      <button
-        type="button"
-        className="icon-button large"
-        aria-label="Sound"
-        aria-expanded={shown}
-        title="Sound"
-        onClick={() => setShown(!shown)}
-      >
-        {playing ? <Volume2 /> : <VolumeX />}
-      </button>
-      {shown && (
-        <Glass className="sound-pop" role="group" aria-label="Sound of this flight">
-          <SoundChoice onChange={() => silence(false)} />
-          <Slider label="Volume" value={soundVolume} onChange={(volume) => change({ soundVolume: volume })} />
-          <div className="row">
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                silence(playing);
-                if (playing) mixer.pause();
-                else mixer.play();
-              }}
-            >
-              {playing ? 'Pause sound' : 'Play sound'}
-            </button>
-            <button type="button" className="link" onClick={() => open('sound')}>
-              Sound library
-            </button>
-          </div>
-        </Glass>
-      )}
-    </div>
+    <PopButton label="Sound" title="Sound of this flight" icon={playing ? <Volume2 /> : <VolumeX />}>
+      <SoundChoice onChange={() => silence(false)} />
+      <Slider label="Volume" value={soundVolume} onChange={(volume) => change({ soundVolume: volume })} />
+      <div className="row">
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            silence(playing);
+            if (playing) mixer.pause();
+            else mixer.play();
+          }}
+        >
+          {playing ? 'Pause sound' : 'Play sound'}
+        </button>
+        <button type="button" className="link" onClick={() => open('sound')}>
+          Sound library
+        </button>
+      </div>
+    </PopButton>
   );
 }
 

@@ -52,11 +52,13 @@ function useRoute() {
   const draft = useDraft();
   const screen = useScreen();
   if (session?.flight) {
-    const { from, to } = session.flight;
+    const { from, to, mystery } = session.flight;
+    // A line would give the destination away.
+    if (mystery) return null;
     return screen === 'flight' || screen === 'home' ? { from, to, session } : null;
   }
   const { from, to } = draft;
-  if (session || screen !== 'create' || !from || !to || from.code === to.code) return null;
+  if (draft.mystery || session || screen !== 'create' || !from || !to || from.code === to.code) return null;
   return { from, to, session: null };
 }
 
@@ -64,7 +66,7 @@ export function Backdrop() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const earth = useRef<Earth>(undefined);
   const [visible, setVisible] = useState(false);
-  const { earthQuality, earthTurns, earthClouds, frameRate, motion, motionAmount } = usePreferences();
+  const { earthQuality, earthTurns, earthClouds, earthColor, frameRate, motion, motionAmount } = usePreferences();
   const preferences = usePreferences();
   const { air, light, accent } = useTheme();
   const screen = useScreen();
@@ -89,6 +91,7 @@ export function Backdrop() {
     turns: earthTurns,
     clouds: earthClouds,
     air,
+    tone: earthColor,
     stars: !light,
     motion: motionOf(preferences, still && motion === 'system'),
   };
@@ -124,7 +127,7 @@ export function Backdrop() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `options` is new on every render.
   useEffect(() => {
     earth.current?.set(latest.current.options);
-  }, [frameRate, earthTurns, earthClouds, air, light, motion, motionAmount, still]);
+  }, [frameRate, earthTurns, earthClouds, earthColor, air, light, motion, motionAmount, still]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new Earth needs its route again.
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { CalendarClock, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { goalOf } from '../flight/draft';
 import { api, type Departure, type Flight, type Plan } from '../ipc';
 import { attempt } from '../lib/state';
 import { dayName, duration, planSeconds, timeOfDay } from '../lib/time';
@@ -96,7 +97,7 @@ export function Departures({ changed }: { changed: unknown }) {
         <li key={one.id} data-missed={one.missed}>
           <CalendarClock />
           <span>
-            <b>{one.flight ? `${one.flight.from.code} – ${one.flight.to.code}` : one.task || 'Focus session'}</b>
+            <b>{one.flight ? `${one.flight.from.code} – ${goalOf(one.flight).code}` : one.task || 'Focus session'}</b>
             <small>
               {one.missed ? 'Missed ' : ''}
               {one.days.length ? `${timeOfDay(one.at)} ${repeats(one.days)}` : `${soon(one.at)}, ${timeOfDay(one.at)}`}

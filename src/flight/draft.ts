@@ -1,5 +1,6 @@
 /** The flight being put together on Create flight. */
 import { aircraftNamed, fullName } from '../data/aircraft';
+import type { Airport } from '../data/airports';
 import { AIRLINES, type Airline, type FleetEntry } from '../data/airlines';
 import type { Cabin, Flight, Place, Plan, SeatWish } from '../ipc';
 import { layoutOf, type Seat, seatById, seatFor } from '../cabin/layout';
@@ -14,6 +15,8 @@ export interface Draft {
   seat: SeatWish;
   /** Chosen on the seat map. Otherwise a seat is found that fits. */
   seatNumber: string | null;
+  /** `to` was drawn by lot, and stays a secret until landing. */
+  mystery: boolean;
   /** As long as the real flight takes, instead of `plan`. */
   realTime: boolean;
   plan: Plan;
@@ -28,6 +31,7 @@ export const EMPTY: Draft = {
   cabin: 'economy',
   seat: 'window',
   seatNumber: null,
+  mystery: false,
   realTime: false,
   plan: { kind: 'countdown', secs: 50 * 60 },
   task: '',
@@ -64,6 +68,8 @@ export const kmOf = ({ from, to }: Pick<Draft, 'from' | 'to'>) =>
 /** Applies a change, and whatever has to change with it. */
 export function edit(draft: Draft, change: Partial<Draft>): Draft {
   const next = { ...draft, ...change };
+  // Whoever chooses a place knows it.
+  if ('to' in change && !change.mystery) next.mystery = false;
   const airline = airlineOf(next.airline);
   const km = kmOf(next);
   const known = airline.fleet.some(({ aircraft }) => aircraft === next.aircraft);
@@ -108,7 +114,22 @@ export function flightOf(draft: Draft, sound = 'cabin'): Flight | undefined {
     seat: own?.kind ?? draft.seat,
     seatNumber: own?.id ?? null,
     sound,
+    ...(draft.mystery && { mystery: true }),
   };
+}
+
+/** What may be shown of where a flight goes. */
+export const goalOf = ({ to, mystery }: Pick<Flight, 'to' | 'mystery'>): Pick<Place, 'code' | 'city'> => (mystery ? { code: '???', city: 'a surprise' } : to);
+
+/** Draws a large airport by lot, one that this aircraft can reach. */
+export function surprise(airports: Airport[], from: Place, aircraft: string): Airport | undefined {
+  const range = (aircraftNamed(aircraft)?.rangeKm ?? 5000) * 0.95;
+  const fitting = airports.filter((airport) => {
+    if (airport.size < 2 || airport.code === from.code) return false;
+    const km = distanceKm(from, airport);
+    return km > 350 && km < range;
+  });
+  return fitting[Math.floor(Math.random() * fitting.length)];
 }
 
 const CABINS: Record<Cabin, string> = {

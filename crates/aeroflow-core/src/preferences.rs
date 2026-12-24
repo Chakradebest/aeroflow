@@ -23,6 +23,31 @@ choices!(Theme {
     DeepOcean,
     Arctic,
     Sunset,
+    Fjord,
+    Graphite,
+    ClearDay,
+    Dots,
+    Blackout,
+    DuckPond,
+    Treehouse,
+    SpaceCamp,
+    GummyBear,
+    Mixtape,
+    Sticker,
+    Chrome,
+    Arcade,
+    Vinyl,
+    Matcha,
+    Fig,
+    Denim,
+    Titanium,
+    Ledger,
+    IndexTab,
+    NightShift,
+    Library,
+    FountainPen,
+    Harbor,
+    LargePrint,
     Custom
 });
 choices!(Surface {
@@ -40,6 +65,22 @@ choices!(Quality {
     Low,
     Medium,
     Ultra
+});
+
+choices!(MapMode {
+    Satellite,
+    Map,
+    Terrain,
+    Minimal,
+    Night
+});
+// How the pictures of the Earth are colored.
+choices!(Tone {
+    Vivid,
+    Natural,
+    Mono,
+    Midnight,
+    Vintage
 });
 
 /// Volumes in percent, by the name of the sound. The interface knows the names.
@@ -76,6 +117,12 @@ pub struct Preferences {
     pub transparency: u32,
     pub blur: u32,
     pub refraction: u32,
+    /// Where the light on the rims comes from, in degrees.
+    pub glass_angle: u32,
+    pub glass_light: u32,
+    pub glass_depth: u32,
+    pub glass_dispersion: u32,
+    pub glass_splay: u32,
     /// Percent of the usual size.
     pub scale: u32,
     pub motion: Motion,
@@ -112,6 +159,22 @@ pub struct Preferences {
     pub render_scale: u32,
     pub shadows: bool,
     pub smooth_edges: bool,
+    /// Water and glass, when something is pressed or moved.
+    pub touch_sounds: bool,
+    /// Chimes at take-off, landing and breaks.
+    pub moment_sounds: bool,
+    pub touch_volume: u32,
+    /// Paper flies when a flight lands.
+    pub playful: bool,
+    /// What the Earth looks like in flight and up close, and in the background.
+    pub map_mode: MapMode,
+    pub map_color: Tone,
+    pub earth_color: Tone,
+    pub map_names: bool,
+    pub map_borders: bool,
+    pub map_roads: bool,
+    /// The app icon. The app knows the names.
+    pub icon: String,
 }
 
 impl Default for Preferences {
@@ -125,7 +188,12 @@ impl Default for Preferences {
             surface: Surface::default(),
             transparency: 90,
             blur: 20,
-            refraction: 70,
+            refraction: 75,
+            glass_angle: 140,
+            glass_light: 80,
+            glass_depth: 55,
+            glass_dispersion: 35,
+            glass_splay: 25,
             scale: 100,
             motion: Motion::default(),
             motion_amount: 100,
@@ -152,6 +220,17 @@ impl Default for Preferences {
             render_scale: 100,
             shadows: true,
             smooth_edges: true,
+            touch_sounds: true,
+            moment_sounds: true,
+            touch_volume: 60,
+            playful: true,
+            map_mode: MapMode::default(),
+            map_color: Tone::default(),
+            earth_color: Tone::Natural,
+            map_names: true,
+            map_borders: true,
+            map_roads: false,
+            icon: "window".into(),
         }
     }
 }
@@ -196,8 +275,19 @@ impl Preferences {
             &mut self.refraction,
             &mut self.motion_amount,
             &mut self.sound_volume,
+            &mut self.glass_light,
+            &mut self.glass_depth,
+            &mut self.glass_dispersion,
+            &mut self.glass_splay,
+            &mut self.touch_volume,
         ] {
             *share = (*share).min(100);
+        }
+        self.glass_angle = self.glass_angle.min(360);
+        if !(1..=20).contains(&self.icon.len())
+            || !self.icon.bytes().all(|b| b.is_ascii_lowercase())
+        {
+            self.icon = usual.icon;
         }
         self.scale = self.scale.clamp(80, 150);
         self.frame_rate = self.frame_rate.clamp(15, 144);
@@ -240,12 +330,15 @@ mod tests {
             "blur": 900,
             "accent": "red; }",
             "quickPlan": { "kind": "countdown", "secs": -1 },
+            "icon": "../window",
+            "glassAngle": 720,
             "fromTheFuture": true,
             "dailyGoal": 90
         }));
         assert_eq!(read.theme, Theme::Sunset);
         assert_eq!(read.daily_goal, 90);
         assert_eq!(read.blur, 100);
+        assert_eq!((read.glass_angle, read.icon.as_str()), (360, "window"));
         assert_eq!(read.scale, 100);
         assert_eq!(read.accent, "");
         assert_eq!(read.quick_plan, Preferences::default().quick_plan);

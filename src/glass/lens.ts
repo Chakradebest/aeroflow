@@ -25,15 +25,26 @@ export function edgeProfile(): number[] {
 
 const PROFILE = edgeProfile();
 
+export interface LensShape {
+  width: number;
+  height: number;
+  radius: number;
+  /** Width of the curved edge, in pixels. */
+  edge: number;
+  /** From 0 to 1: how much of the bending also reaches the flat middle. */
+  splay?: number;
+  /** Enlarges the middle. Needs `reach`, the pixels by which a full value moves a point. */
+  zoom?: number;
+  reach?: number;
+}
+
 /** One pixel per point: red moves it sideways, green up or down, 128 leaves it alone. */
-export function lensMap(
-  width: number,
-  height: number,
-  radius: number,
-  edge: number,
-): Uint8ClampedArray<ArrayBuffer> {
+export function lensMap({ width, height, radius, edge, splay = 0, zoom = 1, reach = 1 }: LensShape): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(width * height * 4);
   const corner = Math.min(radius, width / 2, height / 2);
+  const inner = Math.min(width, height) / 2;
+  // To enlarge, each point shows something nearer to the middle.
+  const pull = (1 - 1 / zoom) / Math.max(reach, 1);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const fromX = x + 0.5 - width / 2;
@@ -44,14 +55,15 @@ export function lensMap(
       const outY = Math.max(cornerY, 0);
       const length = Math.hypot(outX, outY);
       const depth = corner - length - Math.min(Math.max(cornerX, cornerY), 0);
-      const bend =
-        depth > 0 && depth < edge ? (PROFILE[Math.floor((depth / edge) * SAMPLES)] ?? 0) : 0;
+      let bend = depth > 0 && depth < edge ? (PROFILE[Math.floor((depth / edge) * SAMPLES)] ?? 0) : 0;
+      // Weaker toward the middle, and nothing where opposite sides meet.
+      if (splay > 0 && depth > 0 && depth < inner) bend = Math.max(bend, splay * 0.55 * (1 - depth / inner) ** 1.5);
       const flat = length === 0;
       const normalX = flat ? Number(cornerX > cornerY) : outX / length;
       const normalY = flat ? Number(cornerX <= cornerY) : outY / length;
       const index = (y * width + x) * 4;
-      pixels[index] = 128 - Math.sign(fromX) * normalX * bend * 127;
-      pixels[index + 1] = 128 - Math.sign(fromY) * normalY * bend * 127;
+      pixels[index] = 128 - (Math.sign(fromX) * normalX * bend + fromX * pull) * 127;
+      pixels[index + 1] = 128 - (Math.sign(fromY) * normalY * bend + fromY * pull) * 127;
       pixels[index + 2] = 128;
       pixels[index + 3] = 255;
     }

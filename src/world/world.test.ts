@@ -76,15 +76,23 @@ describe('buildings', () => {
     // There is no floor, so its part of the volume is missing: a third of base times height.
     const floor = (area: number) => (area * 5) / 3;
     for (const ring of [box, [...box].reverse()])
-      expect(volume(meshOf([house([ring])]))).toBeCloseTo(200 * 30 + floor(200));
-    expect(volume(meshOf([house([box, yard])]))).toBeCloseTo((200 - 36) * 30 + floor(200 - 36));
-    expect(volume(meshOf([house([box, [...yard].reverse()])]))).toBeCloseTo(164 * 30 + floor(164));
+      expect(volume(meshOf([house([ring])], [1, 1], false))).toBeCloseTo(200 * 30 + floor(200));
+    expect(volume(meshOf([house([box, yard])], [1, 1], false))).toBeCloseTo((200 - 36) * 30 + floor(200 - 36));
+    expect(volume(meshOf([house([box, [...yard].reverse()])], [1, 1], false))).toBeCloseTo(164 * 30 + floor(164));
   });
   test('it stands on the ground, with a cellar', () => {
-    const { positions } = meshOf([{ rings: [box], from: 0, to: 12, ground: 100 }]);
+    const { positions } = meshOf([{ rings: [box], from: 0, to: 12, ground: 100 }], [1, 1], false);
     const heights = positions.filter((_, i) => i % 3 === 2);
     expect(Math.max(...heights)).toBe(112);
     expect(Math.min(...heights)).toBe(94);
+  });
+  test('a low wall and equipment stand on tall roofs, inside the outline', () => {
+    const large: [number, number][] = [[0, 0], [40, 0], [40, 25], [0, 25]];
+    const { positions } = meshOf([{ rings: [large], from: 0, to: 40, ground: 0 }]);
+    const at = (axis: number) => positions.filter((_, i) => i % 3 === axis);
+    expect(Math.max(...at(2))).toBeGreaterThan(42);
+    expect(Math.max(...at(2))).toBeLessThan(47);
+    expect([Math.min(...at(0)), Math.max(...at(0)), Math.min(...at(1)), Math.max(...at(1))]).toEqual([0, 40, 0, 25]);
   });
   test('small houses get a pitched roof, closed on all sides', () => {
     const small: [number, number][] = [[0, 0], [12, 0], [12, 8], [0, 8]];

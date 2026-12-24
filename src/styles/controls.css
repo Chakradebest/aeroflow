@@ -1,4 +1,7 @@
+/* Everything that can be pressed is a drop of glass: lit from above, with a bright rim and a soft
+   shadow. glass/touch.ts moves it, and the light inside follows the pointer. */
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9,46 +12,81 @@
   border: 1px solid transparent;
   font-weight: 600;
   white-space: nowrap;
-  background: var(--fill-strong);
-  transition:
-    transform var(--slow) var(--ease-liquid),
-    background-color var(--quick) ease;
+  overflow: hidden;
+  background: var(--control-glass) border-box;
+  box-shadow: var(--control-rim);
+  transition: background-color var(--quick) ease;
+}
+.button::after,
+.icon-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at var(--at-x, 50%) var(--at-y, 50%), var(--inner), transparent 5rem);
+  transition: opacity 420ms ease;
+}
+:is(.button, .icon-button)[data-held="true"]::after {
+  opacity: 1;
+  transition-duration: 80ms;
 }
 .button:hover {
-  background: color-mix(in srgb, var(--text) 20%, transparent);
+  background-color: var(--fill);
 }
-.button:active {
-  transform: scale(0.97);
-  transition-duration: 80ms;
+.button:disabled {
+  opacity: 0.45;
 }
 /* Ink rather than accent, as in Sorty and Jack: the accent is kept for progress and focus. */
 .button.primary {
-  background: var(--text);
+  background: var(--control-gloss) border-box, var(--text);
   color: var(--tint);
 }
 .button.primary:hover {
-  background: color-mix(in srgb, var(--text) 88%, var(--tint));
+  background: var(--control-gloss) border-box, color-mix(in srgb, var(--text) 90%, var(--tint));
 }
 .button.quiet {
   background: transparent;
+  box-shadow: none;
   color: var(--text);
 }
 .button.quiet:hover {
-  background: var(--fill);
+  background: var(--control-glass) border-box;
+  box-shadow: var(--droplet-rim);
+}
+/* In a bar the droplet shows all of this. */
+.toolbar .button.quiet,
+.toolbar .button.quiet:hover,
+.toolbar .icon-button:hover {
+  background: none;
+  box-shadow: none;
+}
+:root[data-surface="solid"] .button {
+  background: var(--fill-strong);
+  box-shadow: none;
+}
+:root[data-surface="solid"] .button.primary {
+  background: var(--text);
+}
+:root[data-surface="solid"] .button.quiet {
+  background: transparent;
 }
 .button.large {
   min-height: 2.75rem;
   padding: 0 1.375rem;
 }
 .icon-button {
-  width: 2rem;
-  height: 2rem;
+  position: relative;
+  width: 2.25rem;
+  height: 2.25rem;
   display: grid;
   place-items: center;
   border-radius: 50%;
 }
-.icon-button:hover {
-  background: var(--fill);
+.icon-button:is(:hover, [aria-pressed="true"]) {
+  background: var(--control-glass);
+  box-shadow: var(--droplet-rim);
 }
 .link {
   padding: 0.25rem 0;
@@ -62,10 +100,11 @@
 
 .field {
   height: 2.25rem;
-  padding: 0 0.75rem;
-  border-radius: var(--radius-control);
+  padding: 0 0.875rem;
+  border-radius: 999px;
   border: 1px solid var(--control-line);
   background: var(--fill);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.2);
   user-select: text;
   cursor: text;
 }
@@ -95,10 +134,12 @@
   padding: 0.1875rem;
   border-radius: 999px;
   background: var(--fill);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow:
+    inset 0 1px 3px rgb(0 0 0 / 0.22),
+    inset 0 0 0 0.5px var(--line);
 }
 .segmented label {
-  position: relative;
+  border-radius: 999px;
 }
 .segmented input {
   position: absolute;
@@ -110,58 +151,82 @@
   place-items: center;
   min-height: 1.875rem;
   padding: 0 0.875rem;
-  border-radius: 999px;
   white-space: nowrap;
   color: var(--quiet);
-  transition: background-color var(--quick) ease;
+  transition: color var(--quick) ease;
 }
-.segmented label:hover span {
+.segmented label:is(:hover, [data-under="true"]) span {
   color: var(--text);
 }
 .segmented input:checked + span {
   color: var(--text);
   font-weight: 600;
-  background: color-mix(in srgb, var(--text) 17%, transparent);
-  box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 0.3),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.14),
-    0 1px 4px rgb(0 0 0 / 0.2);
 }
-:root[data-scheme="light"] .segmented input:checked + span {
-  background: white;
-}
-.segmented input:focus-visible + span {
+.segmented label:has(:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+/* So many that they need more than one line. */
+.segmented.wraps {
+  flex-wrap: wrap;
+  border-radius: 1.25rem;
+}
 
+/* The knob of switches and sliders: white at rest, a clear lens while held. */
+.knob {
+  width: 2.125rem;
+  height: 1.375rem;
+  transition: --lift calc(460ms * var(--motion, 1)) var(--ease-liquid);
+  box-shadow:
+    0 1px 4px rgb(0 0 0 / 0.3),
+    0 0 0 0.5px rgb(0 0 0 / 0.1);
+}
+.knob::before {
+  background: white;
+}
+.knob[data-lifted="true"] {
+  --lift: 1.42;
+}
 .switch {
-  appearance: none;
   position: relative;
   flex: none;
-  width: 2.75rem;
-  height: 1.625rem;
+  display: inline-block;
+  width: 3.5rem;
+  height: 1.75rem;
   border-radius: 999px;
-  border: 1px solid var(--control-line);
-  background: var(--fill);
-  transition: background-color var(--standard) ease;
+  background: color-mix(in srgb, var(--text) 26%, transparent);
+  box-shadow:
+    inset 0 1px 3px rgb(0 0 0 / 0.28),
+    inset 0 0 0 1px color-mix(in srgb, var(--control-line) 70%, transparent);
+  transition: background-color 260ms ease;
 }
-.switch::before {
-  content: "";
+.switch input {
   position: absolute;
-  inset: 0.1875rem auto 0.1875rem 0.1875rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--quiet);
-  transition: transform var(--slow) var(--ease-liquid);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  touch-action: none;
 }
-.switch:checked {
+.switch[data-on="true"] {
+  --place: 1rem;
   background: var(--accent);
-  border-color: transparent;
 }
-.switch:checked::before {
-  background: var(--on-accent);
-  transform: translateX(1.125rem);
+.switch .knob {
+  top: 0.1875rem;
+  left: 0.1875rem;
+  transform: translateX(var(--place, 0)) scale(var(--lift));
+  transition:
+    transform calc(420ms * var(--motion, 1)) var(--ease-liquid),
+    --lift calc(460ms * var(--motion, 1)) var(--ease-liquid);
+}
+/* Dragged, it follows at once. */
+.switch[style*="--place"] .knob {
+  transition: --lift calc(460ms * var(--motion, 1)) var(--ease-liquid);
+}
+.switch:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .slider {
@@ -169,33 +234,48 @@
   align-items: center;
   gap: 0.75rem;
 }
-.slider input {
-  appearance: none;
-  width: 12rem;
-  height: 1.5rem;
-  background: transparent;
+.slider-track {
+  position: relative;
+  display: block;
+  width: 12.5rem;
+  height: 1.75rem;
 }
-.slider input::-webkit-slider-runnable-track {
-  height: 0.3125rem;
+.slider-track::before {
+  content: "";
+  position: absolute;
+  inset: 0.6875rem 0;
   border-radius: 999px;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
   background: linear-gradient(
     90deg,
-    var(--accent) var(--at),
-    color-mix(in srgb, var(--text) 24%, transparent) var(--at)
+    var(--accent) calc(1.0625rem + var(--share) * (100% - 2.125rem)),
+    color-mix(in srgb, var(--text) 24%, transparent) 0
   );
+}
+.slider input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  touch-action: none;
 }
 .slider input::-webkit-slider-thumb {
   appearance: none;
-  width: 1.125rem;
-  height: 1.125rem;
-  margin-top: -0.40625rem;
-  border-radius: 50%;
-  background: white;
-  box-shadow:
-    0 0 0 0.5px rgb(0 0 0 / 0.3),
-    0 2px 6px rgb(0 0 0 / 0.35);
+  width: 2.125rem;
+  height: 1.75rem;
 }
-.slider input:disabled {
+.slider .knob {
+  top: 0.1875rem;
+  left: calc(var(--share) * (100% - 2.125rem));
+  transform: scale(var(--lift));
+}
+.slider-track:has(:focus-visible) .knob {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.slider-track[data-disabled="true"] {
   opacity: 0.4;
 }
 .slider output {
@@ -203,6 +283,88 @@
   text-align: right;
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
+}
+
+/* Choices open as a pane of glass, where the web view can style them. */
+@supports (appearance: base-select) {
+  select.field,
+  select.field::picker(select) {
+    appearance: base-select;
+  }
+  select.field {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  select.field:hover {
+    background: var(--fill-strong);
+  }
+  select.field::picker-icon {
+    content: "";
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: -0.25rem 0.125rem 0 0;
+    border: solid var(--quiet);
+    border-width: 0 1.75px 1.75px 0;
+    transform: rotate(45deg);
+    transform-origin: 65% 65%;
+    transition: rotate var(--standard) var(--ease-out);
+  }
+  select.field:open::picker-icon {
+    rotate: 180deg;
+  }
+  select.field::picker(select) {
+    max-height: min(24rem, 60vh);
+    margin-block: 0.375rem;
+    padding: 0.375rem;
+    border: 0;
+    border-radius: 1.25rem;
+    color: var(--text);
+    background: color-mix(in srgb, var(--tint) max(var(--share-text), 78%), transparent);
+    backdrop-filter: blur(18px) saturate(1.7);
+    box-shadow: var(--depth);
+    scrollbar-width: thin;
+    scrollbar-color: var(--control-line) transparent;
+    transform-origin: top;
+    transition:
+      opacity 140ms ease,
+      transform calc(360ms * var(--motion, 1)) var(--ease-liquid),
+      overlay 200ms allow-discrete,
+      display 200ms allow-discrete;
+    opacity: 0;
+    transform: scale(0.9, 0.7);
+  }
+  select.field:open::picker(select) {
+    opacity: 1;
+    transform: none;
+  }
+  @starting-style {
+    select.field:open::picker(select) {
+      opacity: 0;
+      transform: scale(0.9, 0.7);
+    }
+  }
+  select.field option {
+    min-height: 2rem;
+    padding: 0.25rem 0.875rem;
+    border-radius: 999px;
+    color: var(--text);
+  }
+  select.field option:is(:hover, :focus-visible) {
+    outline: none;
+    background: var(--droplet);
+    box-shadow: var(--droplet-rim);
+  }
+  select.field option:checked {
+    font-weight: 600;
+  }
+  select.field option::checkmark {
+    color: var(--accent);
+  }
 }
 
 input[type="color"] {
@@ -239,8 +401,18 @@ progress::-webkit-progress-value {
 
 .scroll {
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--control-line) transparent;
+}
+::-webkit-scrollbar {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+::-webkit-scrollbar-thumb {
+  border: 0.1875rem solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 34%, transparent) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text) 55%, transparent);
 }
 
 .document summary {

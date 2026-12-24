@@ -156,3 +156,17 @@ Checked automatically, in the real app:
 - In windows narrower than 992 px, or lower than 640 px, Home leaves out the day's figures.
 - The installers aren't signed with a paid certificate, so Windows and macOS warn at the first start.
 - On macOS and Linux, liquid glass looks frosted.
+
+## Version 1.1.0
+
+Checked automatically: 152 tests of the interface, 36 of the core, and 21 scenarios in the real app on Windows. The
+installers of all three systems were built, installed and started by GitHub.
+
+Checked in pictures: all 34 aircraft in flight from the front, the rear and below, and all 13 airlines beside photographs.
+
+Not checked:
+
+- [ ] The Earth and the views in flight on a Mac: GitHub's have no graphics card. On Linux only the globe, the library
+      and the menus were seen, drawn without a graphics card
+- [ ] The .rpm on Fedora or openSUSE
+- [ ] How the sounds sound

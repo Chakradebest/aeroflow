@@ -513,7 +513,7 @@ function Focus() {
 }
 
 function Sounds() {
-  const { touchSounds, momentSounds, touchVolume, playful } = usePreferences();
+  const { touchSounds, momentSounds, touchVolume, playful, crew } = usePreferences();
   return (
     <Group title="Sounds and moments">
       <Setting label="Liquid glass sounds" hint="Water drops and a singing bowl when you press, slide and switch.">
@@ -531,6 +531,9 @@ function Sounds() {
       </Setting>
       <Setting label="Volume" hint="Apart from the cabin and weather in the Sound library.">
         <Slider label="Volume of touches and chimes" value={touchVolume} disabled={!touchSounds && !momentSounds} onChange={(next) => change({ touchVolume: next })} />
+      </Setting>
+      <Setting label="Cabin crew" hint="A line of text at take-off, halfway, breaks and landing, and a card with tips as you leave.">
+        <Switch label="Cabin crew" checked={crew} onChange={(next) => change({ crew: next })} />
       </Setting>
       <Setting label="Celebrate landings" hint="A little paper in the air when a flight is completed.">
         <Switch label="Celebrate landings" checked={playful} onChange={(next) => change({ playful: next })} />

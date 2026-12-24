@@ -1,5 +1,6 @@
 import { CalendarClock, PlaneTakeoff } from 'lucide-react';
 import { useState } from 'react';
+import { seatFacts } from '../cabin/seat-facts';
 import { Barcode } from '../components/barcode';
 import { useTear } from '../components/tear';
 import { cabinName, goalOf, SEATS } from '../flight/draft';
@@ -27,6 +28,7 @@ export function Boarding({
 }) {
   const [torn, setTorn] = useState(false);
   const [later, setLater] = useState(false);
+  const [opened] = useState(() => Date.now());
   /** `byHand`: the stub is off already, so only the pass has to leave. */
   const board = async (byHand = false) => {
     if (torn) return;
@@ -42,6 +44,11 @@ export function Boarding({
   return (
     <div className="boarding" data-torn={torn}>
       <BoardingPass {...{ flight, plan, task }} onTorn={() => void board(true)} />
+      <ul className="seat-facts" aria-label="Your seat">
+        {seatFacts(flight, opened).map((fact) => (
+          <li key={fact}>{fact}</li>
+        ))}
+      </ul>
       <Toolbar className="flight-bar" label="Boarding">
         <button type="button" className="button primary large" disabled={torn} onClick={() => void board()}>
           <PlaneTakeoff />

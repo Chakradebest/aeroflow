@@ -52,24 +52,32 @@ for file in sorted((ROOT / "public" / "aircraft").glob("*.glb")):
         lips = around[(around[:, 0] < front + 3) & (around[:, 0] > front - 2)]
         lip = float(np.percentile(lips[:, 0], 99.7)) if len(lips) else front
         engines.append([round(float(v), 2) for v in (lip, y, z, radius, float(mine[:, 0].min()))])
+    own = bool(engines) and min(e[3] for e in engines) >= 0.7
     if file.stem.startswith("atr"):
         engines = []
     elif not engines or min(e[3] for e in engines) < 0.7:
         # No fan of its own: the rings around the openings, which lie furthest forward below the wing.
         engines = []
-        ahead = parts[(parts[:, 1] < 0.2) & (np.abs(parts[:, 2]) > 3.6) & (np.abs(parts[:, 2]) < 27)]
+        ahead = parts[(parts[:, 1] + shift[1] < 0.2) & (np.abs(parts[:, 2]) > 3.6) & (np.abs(parts[:, 2]) < 27)]
         while len(ahead) and len(engines) < 4:
             low = ahead[np.argmin(ahead[:, 1])]
             mine = ahead[(np.abs(ahead[:, 2] - low[2]) < 1.9)]
             ahead = ahead[(np.abs(ahead[:, 2] - low[2]) >= 3.2)]
             lip = float(np.percentile(mine[:, 0], 99.7))
             ring = mine[mine[:, 0] > lip - 0.25]
-            if len(ring) < 8 or low[1] > -1.2:
+            if len(ring) < 8 or low[1] + shift[1] > -1.2:
                 continue
             y, z = (ring[:, 1].min() + ring[:, 1].max()) / 2, (ring[:, 2].min() + ring[:, 2].max()) / 2
             radius = (ring[:, 1].max() - ring[:, 1].min()) / 2 * 0.92
             engines.append([round(float(v), 2) for v in (lip, y, z, radius, lip - radius)])
     engines.sort(key=lambda e: e[2])
+    # The open models of these have only a loose cone behind the cowl. livery.ts adds the pipe around it.
+    for engine in engines:
+        lip, y, z, radius = engine[:4]
+        off = np.hypot(parts[:, 1] - y, parts[:, 2] - z)
+        cowl = parts[(off > radius * 0.98) & (off < radius * 1.2) & (parts[:, 1] < y - 0.3 * off) & (parts[:, 0] < lip) & (parts[:, 0] > lip - radius * 5)]
+        del engine[4:]
+        engine += [round(float(cowl[:, 0].min()), 2) if len(cowl) else round(lip - radius * 3, 2), int(file.stem not in ("a330-900", "a350-900", "a350-1000")), int(own)]
     both = np.concatenate([parts, hull])
     tip = parts[np.argmax(np.abs(parts[:, 2]))]
     # Of the fuselage. A fin is among the parts.

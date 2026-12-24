@@ -6,6 +6,7 @@ import {
   Box3,
   Color,
   DirectionalLight,
+  DoubleSide,
   type Group,
   Mesh,
   MeshBasicMaterial,
@@ -56,7 +57,7 @@ function dress(model: Group, name: string) {
     const old = part.material as MeshStandardMaterial;
     const kind = Math.max(0, KINDS.findIndex((known) => known === old.name));
     // Lacquer over the paint: a sharp reflection on top of the soft one.
-    const made = new MeshPhysicalMaterial({ map: old.map, color: old.color, roughness: 1, metalness: 1, clearcoat: kind < 2 ? 0.55 : 0, clearcoatRoughness: 0.09, side: old.side });
+    const made = new MeshPhysicalMaterial({ map: old.map, color: old.color, roughness: 1, metalness: 1, clearcoat: kind < 2 ? 0.55 : 0, clearcoatRoughness: 0.09, side: DoubleSide });
     if (made.map) made.map.anisotropy = 16;
     made.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);

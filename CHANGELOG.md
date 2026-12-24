@@ -9,6 +9,17 @@
 - Flat map: straight down, with the route and your aircraft. Five colors for the Earth, among them mono and midnight
 - Richer colors and light on the maps, and less waiting for them
 - Aircraft with bare metal, turning fans, joints, lamps and shadows, worked out per pixel
+- Whole aircraft from every side: wheel bays, bellies, doors and cockpit windows that the open models lack are closed or
+  made anew. Landing gear where the makers' drawings have it, antennas, probes and beacons
+- Names and registrations of the airlines in plain type, and colors corrected beside photographs. Still no emblems
+- Real take-off and landing: along a runway of the airport, with rotation, turns, flare and roll-out. The nose points
+  where a real one does, nearly level in cruise
+- Clouds with volume and shadows, haze, sun on the sea, and a sky that darkens with height
+- Cameras with real lenses, always on the sunny side: front and rear quarter, engine, from below, wide landscape, and
+  Film, which cuts between nine moving shots
+- The ground is there sooner: a sharper Earth and its relief are built in, and what lies ahead is loaded early
+- Say how long you need, and get flights that take that long. What your seat is like, a few words from the cabin crew,
+  and a card with tips as you leave
 - Buildings with five kinds of facade, balconies, shops, and walls and equipment on the roofs
 - The stub of the boarding pass is torn off by hand. The buttons still work
 - Surprise destinations that stay a secret until you land, and a membership card

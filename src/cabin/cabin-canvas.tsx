@@ -3,7 +3,9 @@ import { goalOf } from '../flight/draft';
 import type { Flight, Session } from '../ipc';
 import { current, usePreferences } from '../lib/state';
 import { elapsedMs } from '../lib/time';
+import { attitudeAt } from '../flight/attitude';
 import { statusAt } from '../flight/route';
+import { wayOf } from '../flight/way';
 import { aircraftNamed } from '../data/aircraft';
 import { motionOf } from '../theme/themes';
 import type { World } from '../world/world';
@@ -25,16 +27,16 @@ function factsOf(airline: string, flying: { flight: Flight; session: Session } |
   const { flight, session } = flying;
   const gone = elapsedMs(session, Date.now()) / 1000;
   const total = session.totalSecs;
-  const share = total ? Math.min(1, gone / total) : 0;
+  const share = wayOf(session, Date.now());
   const status = statusAt(flight, share);
-  const ahead = statusAt(flight, Math.min(1, share + 0.004));
-  const climb = Math.max(-1, Math.min(1, (ahead.altitude - status.altitude) / 1500));
+  const { pitch, path } = attitudeAt(flight, status.flownKm);
+  const climb = Math.max(-1, Math.min(1, path / 5));
   const cruise = aircraftNamed(flight.aircraft.replace(/^(Airbus|Boeing) /, ''))?.cruiseKmh ?? 840;
   return {
     from: flight.from.code, to: goalOf(flight).code, fromCity: flight.from.city, toCity: goalOf(flight).city,
     share, leftKm: Math.round(status.leftKm), left: total === null ? undefined : total - gone, paused: session.pausedAt !== null,
     altitude: status.altitude, speed: Math.round(cruise * (0.35 + 0.65 * Math.min(1, status.altitude / 9000))),
-    heading: status.heading, climb, accent, ...sway,
+    heading: status.heading, climb, accent, roll: sway.roll * Math.min(1, status.height / 400), pitch,
   };
 }
 

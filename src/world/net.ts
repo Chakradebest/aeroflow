@@ -20,11 +20,23 @@ function note(succeeded: boolean) {
   for (const watcher of watchers) watcher(working);
 }
 
+let later = false;
+/** Whatever `work` asks for at once may wait for what is on screen. */
+export function soon<T>(work: () => T): T {
+  later = true;
+  try {
+    return work();
+  } finally {
+    later = false;
+  }
+}
+
 /** `undefined` where a source simply has nothing. */
 export async function get(url: string): Promise<Response | undefined> {
+  const priority = later ? 'low' : 'high';
   let answer: Response;
   try {
-    answer = await fetch(url);
+    answer = await fetch(url, { priority });
   } catch (error) {
     note(false);
     throw error;

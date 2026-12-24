@@ -1,7 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { statusAt } from '../flight/route';
 import { current, usePreferences, useSession } from '../lib/state';
-import { elapsedMs } from '../lib/time';
+import { attitudeAt } from '../flight/attitude';
+import { wayOf } from '../flight/way';
 import { mixOf } from './library';
 import { mixer } from './mixer';
 
@@ -43,9 +44,9 @@ export function useFlightSound() {
     const timer = setInterval(() => {
       const { session } = current();
       if (!session?.flight || !session.totalSecs) return;
-      const share = elapsedMs(session, Date.now()) / 1000 / session.totalSecs;
-      const [here, ahead] = [statusAt(session.flight, share), statusAt(session.flight, Math.min(1, share + 0.004))];
-      mixer.fly(Math.max(-1, Math.min(1, (ahead.altitude - here.altitude) / 1500)), here.altitude / 11_000);
+      const here = statusAt(session.flight, wayOf(session, Date.now()));
+      const { path } = attitudeAt(session.flight, here.flownKm);
+      mixer.fly(Math.max(-1, Math.min(1, path / 5)), here.height / 11_000);
     }, 2000);
     return () => clearInterval(timer);
   }, [flight]);

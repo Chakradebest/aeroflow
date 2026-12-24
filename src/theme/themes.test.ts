@@ -49,6 +49,7 @@ const usual: Preferences = {
   momentSounds: true,
   touchVolume: 60,
   playful: true,
+  crew: true,
   icon: 'window',
   mapMode: 'satellite',
   mapColor: 'vivid',

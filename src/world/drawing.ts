@@ -68,7 +68,7 @@ async function bestAerial(x: number, y: number, z: number) {
   return undefined;
 }
 
-const spaceTiles = new Cache<ImageBitmap | undefined>(90, async (key) => {
+const spaceTiles = new Cache<ImageBitmap | undefined>(200, async (key) => {
   const [z, x, y] = key.split('/').map(Number) as [number, number, number];
   const answer = await get(SENTINEL.url(z, x, y));
   return answer && createImageBitmap(await answer.blob());
@@ -103,6 +103,14 @@ export async function photo(x: number, y: number, z: number, tone: Tone): Promis
   }
   if (found) lay(found.picture, found.share);
   return { picture: await finished(toned(made, tone)), source: found?.source.id ?? SENTINEL.id };
+}
+
+/** Loads what a square will need, before it is seen. */
+export async function warm(x: number, y: number, z: number): Promise<void> {
+  if (z >= AERIAL_FROM && (await bestAerial(x, y, z))) return;
+  const level = Math.min(z, SENTINEL.finest);
+  const share = 2 ** (z - level);
+  await spaceTiles.get(`${level}/${Math.floor(x / share)}/${Math.floor(y / share)}`);
 }
 
 /** Aerial photos of a whole square of buildings, for the roofs. `undefined` if any is missing. */

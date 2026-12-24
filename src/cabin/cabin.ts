@@ -193,7 +193,7 @@ export class CabinView {
     };
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: this.quality.aa, powerPreference: 'high-performance' });
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.92;
     this.renderer.setClearColor(0, 0);
     if (this.quality.shadow) {
       this.renderer.shadowMap.enabled = true;
@@ -286,18 +286,21 @@ export class CabinView {
       // Out of the window, from a seat that has one. Otherwise towards the screen.
       const window = kind === 'window';
       this.goal = {
-        yaw: window ? this.toWindow(left) : mirrored ? -0.1 : 0.1,
-        pitch: window ? -0.1 : -0.12,
-        fov: 62,
+        // The window stands to one side of the picture, with the seats ahead on the other.
+        yaw: window ? this.toWindow(left) * 0.8 : mirrored ? -0.1 : 0.1,
+        pitch: window ? -0.09 : -0.12,
+        fov: window ? 54 : 58,
       };
     } else if (place.kind === 'walk') {
       const deck = this.layout?.decks[place.deck];
       this.deck = deck;
-      const door = deck?.doors[0] ?? 0;
-      // In the first aisle, looking along it.
-      const aisle = deck?.free.find((box) => !box.passage && box.x0 < (deck.sections[0]?.x1 ?? 0));
-      this.target = { x: door, y: aisle ? (aisle.y0 + aisle.y1) / 2 : 0, z: 1.62 };
-      this.goal = { yaw: Math.PI, pitch: -0.08, fov: 68 };
+      // In the aisle of the first cabin with some depth, a few rows in, looking toward the windows further back.
+      const section = deck?.sections.toSorted((a, b) => Math.min(9, b.x1 - b.x0) - Math.min(9, a.x1 - a.x0))[0];
+      const start = section ? section.x1 - Math.min(1.6, (section.x1 - section.x0) / 4) : (deck?.doors[0] ?? 0);
+      const aisle = deck?.free.find((box) => !box.passage && box.x0 < start && box.x1 > start);
+      const y = aisle ? (aisle.y0 + aisle.y1) / 2 : 0;
+      this.target = { x: start, y, z: 1.62 };
+      this.goal = { yaw: Math.PI + (y > 0 ? -0.2 : 0.2), pitch: -0.1, fov: 56 };
     } else {
       this.deck = undefined;
       this.target = { x: 0, y: 0, z: 0 };
@@ -653,11 +656,14 @@ export class CabinView {
     }
     const open = this.place?.kind === 'cockpit' ? 1 : 1 - this.closed.now * 0.97;
     this.light.lampLight.value.copy(this.lamps.lamp).multiplyScalar(this.lamps.lamps);
-    this.light.dayLight.value.set('#dbe8ff').multiplyScalar(0.34 * open);
+    this.light.dayLight.value.set('#dbe8ff').multiplyScalar(0.40 * open);
     this.light.moodLight.value.copy(this.accent).multiplyScalar(this.lamps.mood);
     const glow = this.materials?.('glow');
     const accent = this.materials?.('accent');
     if (glow) glow.emissive.copy(this.lamps.lamp).multiplyScalar(0.25 + this.lamps.lamps * 1.3).add(this.accent.clone().multiplyScalar(this.lamps.mood * 0.5));
+    // Closed blinds are thin, and glow with the light behind them.
+    const blind = this.materials?.('shade');
+    if (blind) blind.emissive.set('#ffe6c4').multiplyScalar(0.34 * this.closed.now);
     if (accent) accent.emissive.copy(this.accent).multiplyScalar(0.35 + this.lamps.mood * 0.9);
     for (const name of Object.keys(this.displays)) {
       const material = this.materials?.(name);
@@ -666,7 +672,7 @@ export class CabinView {
 
     // The sun stands in the southeast, as over the landscape, while the aircraft turns under it.
     const rad = Math.PI / 180;
-    const [east, north, up] = [0.62, -0.5, 0.6];
+    const [east, north, up] = [0.66, -0.5, 0.5];
     const [c, s] = [Math.cos(facts.heading * rad), Math.sin(facts.heading * rad)];
     const from = new Vector3(east * s + north * c, up, east * c - north * s).normalize();
     from.applyAxisAngle(new Vector3(0, 0, 1), -facts.pitch * rad).applyAxisAngle(new Vector3(1, 0, 0), -facts.roll * rad);

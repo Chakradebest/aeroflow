@@ -1,0 +1,1 @@
+for k in "$@"; do timeout 900 "/c/Program Files/Blender Foundation/Blender 5.0/blender.exe" -b --factory-startup -P tools/aircraft/cockpit.py -- --look $k 2>&1 | grep -E "triangles|DECK|Error|line [0-9]|EXCEPT|skipped" | grep -vE "HIPEW|Deprec"; done

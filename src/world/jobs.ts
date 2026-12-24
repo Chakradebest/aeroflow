@@ -1,10 +1,12 @@
 /** What the background threads can do. Everything here runs in worker.ts. */
 import { classifyRings } from '@mapbox/vector-tile';
 import { type Building, type Mesh, meshOf } from './building-mesh';
-import { map, type MapOrder, photo, roofs } from './drawing';
+import { map, type MapOrder, photo, roofs, warm } from './drawing';
 import type { Tone } from '../ipc';
+import { soon } from './net';
 import { heightAt, heightsFor, heightTile, sample } from './elevation';
-import { fromTile, metersPerDegree, type Tile } from './tiles';
+import type { Strip } from '../flight/path';
+import { around, fromTile, inside, metersPerDegree, type Tile } from './tiles';
 import { vectorTile } from './vector';
 
 /** Without a height in the map data: about two floors. */
@@ -18,8 +20,46 @@ export interface Place {
   lat: number;
 }
 
+/** Puts pieces of runways together that lie on one line. Parallel runways are at least 200 m apart. */
+export function joined(pieces: Strip[]): Strip[] {
+  const lat = pieces[0]?.[0].lat ?? 0;
+  const { east, north } = metersPerDegree(lat);
+  const flat = (p: { lon: number; lat: number }) => [p.lon * east, p.lat * north] as const;
+  const long = ([a, b]: Strip) => Math.hypot(flat(a)[0] - flat(b)[0], flat(a)[1] - flat(b)[1]);
+  const found: Strip[] = [];
+  for (const piece of pieces.toSorted((a, b) => long(b) - long(a))) {
+    const own = found.findIndex(([a, b]) => {
+      const [ax, ay] = flat(a);
+      const [bx, by] = flat(b);
+      const l = Math.hypot(bx - ax, by - ay) || 1;
+      const [ux, uy] = [(bx - ax) / l, (by - ay) / l];
+      return piece.every((p) => {
+        const [x, y] = flat(p);
+        const [along, beside] = [(x - ax) * ux + (y - ay) * uy, (x - ax) * uy - (y - ay) * ux];
+        return Math.abs(beside) < 60 && along > -4000 && along < l + 4000;
+      });
+    });
+    const line = found[own];
+    if (!line) {
+      if (long(piece) > 250) found.push(piece);
+      continue;
+    }
+    // The two points that are furthest apart.
+    const all = [...line, ...piece];
+    let best = line;
+    for (const a of all) for (const b of all) if (long([a, b]) > long(best)) best = [a, b];
+    found[own] = best;
+  }
+  return found;
+}
+
 export const jobs = {
   photo: ({ x, y, z, tone }: Tile & { tone: Tone }) => photo(x, y, z, tone),
+  warm: async ({ x, y, z, soon: now }: Tile & { soon: boolean }): Promise<undefined> => {
+    const both = () => Promise.allSettled([warm(x, y, z), heightsFor(z, x, y, 2)]);
+    await (now ? both() : soon(both));
+    return undefined;
+  },
   map: ({ x, y, z, order }: Tile & { order: MapOrder }) => map(x, y, z, order),
   roofs: ({ x, y, z, level, tone }: Tile & { level: number; tone: Tone }) => roofs(x, y, z, level, tone),
   heights: ({ x, y, z, side }: Tile & { side: number }) =>
@@ -59,9 +99,36 @@ export const jobs = {
         });
       }
     }
+    // The cabins of control towers are mapped without what they stand on. Nothing floats, so they get a foot.
+    for (const one of buildings) {
+      if (one.from < 6) continue;
+      const [px, py] = (one.rings[0] ?? []).reduce(([sx, sy], [ox, oy], _, all) => [sx + ox / all.length, sy + oy / all.length], [0, 0]);
+      const held = buildings.some((other) => other !== one && other.from < one.from && other.to >= one.from - 2 && inside(other.rings[0] ?? [], px, py));
+      if (!held) one.from = 0;
+    }
     const [first, last] = [fromTile(x, y, z), fromTile(x + 1, y + 1, z)];
     const mesh = meshOf(buildings, [(last.lon - first.lon) * east, (first.lat - last.lat) * north]);
     return mesh.indices.length > 0 ? mesh : undefined;
+  },
+
+  /** The runways of an airport, as lines from one end to the other. */
+  async runways({ lon, lat }: { lon: number; lat: number }): Promise<Strip[]> {
+    const pieces: Strip[] = [];
+    await Promise.all(
+      around(lon, lat, 12, 1).map(async (tile) => {
+        const layer = (await vectorTile(tile.z, tile.x, tile.y).catch(() => undefined))?.layers.aeroway;
+        for (let i = 0; layer && i < layer.length; i++) {
+          const feature = layer.feature(i);
+          if (feature.type !== 2 || feature.properties.class !== 'runway') continue;
+          for (const line of feature.loadGeometry()) {
+            const points = line.map((p) => fromTile(tile.x + p.x / layer.extent, tile.y + p.y / layer.extent, tile.z));
+            const [a, b] = [points[0], points.at(-1)];
+            if (a && b) pieces.push([a, b]);
+          }
+        }
+      }),
+    );
+    return joined(pieces);
   },
 
   async places({ x, y, z }: Tile): Promise<Place[]> {

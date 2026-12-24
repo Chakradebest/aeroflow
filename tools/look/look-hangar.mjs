@@ -1,0 +1,7 @@
+import { launch, newFolder, sleep, until } from '../app-driver.mjs';
+const tag = process.argv[2] ?? 'h'; const app = await launch({ folder: newFolder(), port: 9621 });
+await app.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 1.25, mobile: false });
+const pick = (label, value) => app.run(`(() => { const s = document.querySelector('select[aria-label="${label}"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${value}'); s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()`);
+await app.click('Aircraft library'); await until('list', () => app.run(`document.querySelectorAll('.library-list label').length >= 34`));
+for (const [name, airline] of [['Boeing 787-9', 'KL'], ['Airbus A380-800', 'EK'], ['Airbus A320neo', 'LH'], ['Boeing 737-800', 'KL']]) { await app.click(name); await sleep(300); await pick('Colors', airline); await sleep(2500); await app.shot(`${tag}-${name.split(' ')[1]}`); await app.run(`(()=>{const c=document.querySelector('canvas.hangar');for(let i=0;i<9;i++)c.dispatchEvent(new WheelEvent('wheel',{deltaY:-1,bubbles:true}))})()`); await sleep(1500); await app.shot(`${tag}-${name.split(' ')[1]}-near`);await app.run(`(()=>{const c=document.querySelector('canvas.hangar');for(let i=0;i<9;i++)c.dispatchEvent(new WheelEvent('wheel',{deltaY:1,bubbles:true}))})()`); }
+console.log(app.errors.slice(0,4)); await app.kill(); process.exit(0);

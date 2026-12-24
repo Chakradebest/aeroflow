@@ -1,7 +1,7 @@
 import { type PointerEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Flight, Session } from '../ipc';
 import { current, useKeys, usePreferences, useTheme } from '../lib/state';
-import { elapsedMs } from '../lib/time';
+import { wayOf } from '../flight/way';
 import { motionOf } from '../theme/themes';
 import type { Camera } from './craft';
 import type { Look, View, World } from './world';
@@ -115,7 +115,7 @@ export function WorldView({
     world.fly(flight.flight, () => {
       // Read afresh, so a pause holds the aircraft at once.
       const session = current().session ?? latest.current.flight?.session;
-      return session?.totalSecs ? elapsedMs(session, Date.now()) / 1000 / session.totalSecs : 0;
+      return session ? wayOf(session, Date.now()) : 0;
     });
     return () => world.fly(null);
   }, [world, route]);

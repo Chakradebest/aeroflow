@@ -13,6 +13,7 @@ interface Picture {
 type Undescribed = {
   Texture: new (options: { context: unknown; source: unknown; sampler?: unknown }) => Picture;
   Sampler: new (options: Record<string, unknown>) => unknown;
+  TextureWrap: { REPEAT: number };
 };
-const { Texture, Sampler } = engine as unknown as Undescribed;
-export { Sampler, Texture };
+const { Texture, Sampler, TextureWrap } = engine as unknown as Undescribed;
+export { Sampler, Texture, TextureWrap };

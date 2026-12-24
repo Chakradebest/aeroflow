@@ -1,0 +1,14 @@
+import { launch, newFolder, sleep, sql, until } from '../app-driver.mjs';
+const folder = newFolder(); const first = await launch({ folder, port: 9681 }); await sleep(1200); await first.kill();
+sql(folder, (db) => db.prepare('INSERT OR REPLACE INTO kept VALUES (?, ?)').run('preferences', JSON.stringify({ online: true, touchSounds: false, momentSounds: false })));
+const app = await launch({ folder, port: 9682 });
+await app.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1.1, mobile: false });
+await app.click('Create flight'); await sleep(1200);
+await app.run(`[...document.querySelectorAll('.hub')][0].click()`); await sleep(1500);
+await app.shot('plan-1');
+await app.run(`document.querySelectorAll('.by-time-list button')[2].click()`); await sleep(900); await app.shot('plan-2');
+await app.click('Get boarding pass'); await sleep(1800); await app.shot('plan-3');
+await app.click('Board and take off'); await sleep(5200); await app.shot('plan-4');
+await app.run(`(() => { const s = document.querySelector('.view-choice'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'seat'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+await sleep(9500); await app.shot('plan-5');
+console.log(JSON.stringify(app.errors.slice(0, 3))); await app.kill(); process.exit(0);

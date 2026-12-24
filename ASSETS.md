@@ -5,6 +5,8 @@ The MIT license covers AeroFlow's code. It does not cover the files below, unles
 | File | Origin | License and credit |
 |---|---|---|
 | `public/earth/day.webp`, `water.webp` | [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/), August 2004, 21600 × 10800. Scaled to 8192 × 4096 and sharpened; the water mask is derived from it | Free to use with credit: NASA Earth Observatory |
+| `public/earth/tiles` | The same picture of Blue Marble, 16384 dots wide, cut into squares by `tools/earth_tiles.py` | Free to use with credit: NASA Earth Observatory |
+| `public/earth/relief.webp` | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), zoom 4, as heights in steps of 4 m, by the same tool | Open data, credits as for `height.png` |
 | `public/earth/lights.webp` | [Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/), 13500 × 6750. Scaled, and reduced to the lamps alone | Free to use with credit: NASA Earth Observatory |
 | `public/icons/*.svg`, `src-tauri/icons/*` | Drawn by code in `tools/icons/draw.mjs`. The tile and four drawings (rocket, crayon texture, paper plane, compass) come from Sorty, a project of the same author | MIT |
 | `public/earth/swatch.webp` | A detail of `day.webp` | Free to use with credit: NASA Earth Observatory |
@@ -12,10 +14,11 @@ The MIT license covers AeroFlow's code. It does not cover the files below, unles
 | `public/earth/height.png` | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), zoom 4, turned into a relief map by `tools/earth_height.py` | Open data. Sources there include SRTM, GMTED2010 and ETOPO1; [credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) |
 | `src/data/airports.json` | [OurAirports](https://ourairports.com/data/), 23 December 2026. Only airports with scheduled flights and an IATA code | Public domain |
 | `src/data/airlines.ts`, `aircraft.ts` | Facts from the Wikipedia pages that each entry names, read on 23 December 2026 | Facts only; no text was copied |
-| `public/aircraft/*.glb`, `*.png`, `public/aircraft/paint/*.webp` | Open models of the FlightGear community, corrected by the makers' published drawings, and painted by AeroFlow. **Accurate in shape**: half of the outline lies within about 10 cm of Boeing's and Airbus' drawings; `tools/aircraft/compare.py` measures it. No drawing was found for the ATR 72 | **GPL-2.0** (767: GPL-3.0), not MIT. Authors, sources and changes: [AIRCRAFT.md](public/licenses/AIRCRAFT.md) |
+| `public/aircraft/*.glb`, `*.png`, `public/aircraft/paint/*.webp` | Open models of the FlightGear community, corrected by the makers' published drawings, and painted by AeroFlow. Openings that the open models have are closed by `tools/aircraft/close.py`, which also makes the A220's belly fairing: **approximate** there. **Accurate in shape**: half of the outline lies within about 10 cm of Boeing's and Airbus' drawings; `tools/aircraft/compare.py` measures it. No drawing was found for the ATR 72 | **GPL-2.0** (767: GPL-3.0), not MIT. Authors, sources and changes: [AIRCRAFT.md](public/licenses/AIRCRAFT.md) |
 | `public/cabin/deck-*.glb`, `deck-*.webp` | Flight decks of the same projects, one per family, with light worked out in Blender and AeroFlow's own displays. The ATR's is that of an ATR 72-500, and the 767 shows the 757's | **GPL-2.0**, not MIT. See the same file |
 | `public/licenses/GPL-*.txt` | The licenses of the two rows above | Free to copy unchanged |
-| Colors of the airlines (`tools/aircraft/paint.py`) | Drawn by AeroFlow after photographs on Wikimedia Commons of aircraft of all 13 airlines. Names and emblems are left out, because they are trademarks | GPL-2.0 as part of the pictures |
+| Colors of the airlines (`tools/aircraft/paint.py`) | Drawn by AeroFlow after photographs on Wikimedia Commons of aircraft of all 13 airlines. Names stand where the airlines write them, in ordinary type (Arial and Georgia, as pictures), to say whose colors they are. Emblems and the airlines' own lettering are left out, because they are trademarks and artwork. Registrations are of aircraft that the airline flies or flew; where none was known for sure there is none | GPL-2.0 as part of the pictures |
+| `src/aircraft/gear.json`, landing gear and small parts | Places of the wheels measured in the makers' drawings by `tools/aircraft/gear.py`; those of the A220 and ATR in the open models. The parts themselves are built by code and simplified | Facts only; MIT |
 | The other `public/cabin/*.glb` | Made for AeroFlow by `tools/blender/cabin.py`. Cabin widths are published figures. The shapes of seats, walls and lockers are of no certain product: **approximate**. Light is path traced and baked | MIT |
 | `src/cabin/plans.ts` | Seats, rows side by side and distances between rows as the airlines publish them; see below. Row numbers and galleys are AeroFlow's arrangement: **approximate** | Facts only |
 | `src/cabin/hulls.ts` | Places of the doors, measured on the models above | Facts only |
@@ -66,5 +69,5 @@ An asset is accepted only when a pull request states all of these:
 6. For sounds: what was recorded and where. "A350 cabin" needs an A350
 
 Being on the internet is not a license, and neither is AeroFlow being open source. Airline names and
-liveries are trademarks. Don't add logos or livery artwork without written permission or a clear legal
+liveries are trademarks. Plain names are used here only to say which airline is meant. Don't add logos or livery artwork without written permission or a clear legal
 basis; describe that basis in the pull request.

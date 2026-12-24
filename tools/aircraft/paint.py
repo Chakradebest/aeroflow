@@ -3,8 +3,11 @@
     python tools/aircraft/paint.py [type or type-airline ...]
 
 build.py has worked out where every point of the two pictures is on the aircraft. Here each airline's colors are
-laid over them, following photographs of its aircraft (Wikimedia Commons, looked at, not copied). Airline names
-and emblems are left out: they are trademarks. Lines, windows and doors come from the open models.
+laid over them, following photographs of its aircraft (Wikimedia Commons, looked at, not copied). Names are written
+where the airline writes them, in ordinary type, as one would name it in a text. Emblems and the airlines' own
+lettering are trademarks and artwork, so they are left out. Lines, windows and doors come from the open models.
+Registrations are ones that such an aircraft of that airline carries or carried. Where none is known for sure,
+there is none.
 """
 
 import json
@@ -13,8 +16,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
-from scipy.ndimage import distance_transform_edt, grey_closing
+from PIL import Image, ImageDraw, ImageFont
+from scipy.ndimage import distance_transform_edt, grey_closing, map_coordinates, zoom
 from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,10 +38,122 @@ CLEAN = {
     "a350-900": [(12, 26, -1.0, -0.12)], "a350-1000": [(12, 30, -1.0, -0.12)],
     "777-200er": [(46.5, 50.6, 0.42, 1.0)], "777-200lr": [(46.5, 50.6, 0.42, 1.0)], "777-300er": [(56.5, 61, 0.42, 1.0)],
     "a220-100": [(6, 9.3, -0.4, 0.2), (9.4, 10.9, -0.3, 0.6), (21.6, 23.2, -0.3, 0.6)],
-    "a220-300": [(6, 11, -0.4, 0.2), (11.3, 12.9, -0.3, 0.6), (23.5, 26.8, -0.3, 0.6)],
+    "a220-300": [(6, 11, -0.4, 0.2), (11.3, 12.9, -0.3, 0.6), (23.5, 26.8, -0.3, 0.6), (7.5, 11.5, 0.45, 0.95)],
     # The windows of the 767 are of glass. The painted ones beside them are left over.
     "767-300er": [(6.7, 41, 0.02, 0.62)], "767-400er": [(6.7, 47.5, 0.02, 0.62)],
 }
+
+
+def baked(name):
+    data = dict(np.load(BAKED / f"{name}.npz"))
+    if "place_steps" in data:
+        # As pack.py keeps it.
+        data["place"] = (np.cumsum(data.pop("place_steps"), axis=1) / 512).astype(np.float32)
+    return data
+
+
+FINER = 2
+FONTS = Path("C:/Windows/Fonts")
+
+# Where names stand: text, type, color, start and length as parts of the fuselage, height above the windows as a
+# part of its radius (0 is over them), space between letters, slant.
+NAMES = {
+    "KL": [("KLM", "arialbd", "#ffffff", 0.128, 0.068, 0.43, 0.0, 0), ("Royal Dutch Airlines", "arial", "#ffffff", 0.204, 0.074, 0.35, 0.0, 0)],
+    "AF": [("AIRFRANCE", "arialbd", "#1b2559", 0.115, 0.20, 0.36, 0.0, 0)],
+    "DL": [("DELTA", "arialbd", "#0e1d42", 0.155, 0.085, 0.40, 0.18, 0)],
+    "AI": [("AIR INDIA", "arialbd", "#d3182b", 0.115, 0.29, 0.10, 0.03, 0)],
+    "SQ": [("SINGAPORE AIRLINES", "arialbd", "#12204a", 0.12, 0.275, 0.47, 0.0, 0)],
+    "EK": [("Emirates", "georgiab", "#b08d35", 0.165, 0.265, 0.06, 0.0, 0)],
+    "AA": [("American", "arialbd", "#4a5866", 0.17, 0.19, 0.10, 0.0, 0)],
+    "LH": [("Lufthansa", "arialbd", "#0a1d4d", 0.115, 0.125, 0.36, 0.0, 0)],
+    "XC": [("corendon", "arialbi", "#e2132b", 0.14, 0.19, 0.10, 0.0, 0)],
+    "CD": [("corendon", "arialbi", "#e4261b", 0.14, 0.19, 0.10, 0.0, 0)],
+    "OR": [("TUI", "arialbd", "#e2132b", 0.15, 0.078, 0.26, 0.0, 0)],
+    "BY": [("TUI", "arialbd", "#e2132b", 0.15, 0.078, 0.26, 0.0, 0)],
+    "6E": [("IndiGo", "arial", "#1b3fae", 0.12, 0.15, 0.14, 0.0, 0)],
+}
+# On the fin: text, type, color, where its middle is from the front edge to the rear one and from foot to top, how long
+# it is as a part of the height of the fin, and whether it climbs along the front edge.
+FINS = {
+    "KL": ("KLM", "arialbd", "#1b86d2", 0.52, 0.36, 0.44, False),
+    "XC": ("corendon", "arialbi", "#ffffff", 0.52, 0.52, 0.74, True),
+    "CD": ("corendon", "arialbi", "#ffffff", 0.50, 0.55, 0.86, True),
+    "6E": ("IndiGo", "arial", "#1b3fae", 0.50, 0.80, 0.30, False),
+}
+MARKS = {
+    "KL": {"737-700": "PH-BGD", "737-800": "PH-BXA", "737-900": "PH-BXO", "777-200er": "PH-BQA", "777-300er": "PH-BVA", "787-9": "PH-BHA", "787-10": "PH-BKA", "a330-200": "PH-AOA", "a330-300": "PH-AKA", "a321neo": "PH-AXA"},
+    "AF": {"a318-100": "F-GUGA", "a319-100": "F-GRHB", "a320-200": "F-GKXA", "a321-200": "F-GTAD", "a220-300": "F-HZUA", "a330-200": "F-GZCA", "a350-900": "F-HTYA", "777-200er": "F-GSPA", "777-300er": "F-GSQA", "787-9": "F-HRBA"},
+    "DL": {"a220-100": "N101DU", "a220-300": "N301DU", "a319-100": "N301NB", "a321-200": "N301DN", "a321neo": "N501DA", "a330-200": "N851NW", "a330-300": "N801NW", "a330-900": "N401DZ", "a350-900": "N501DN", "737-800": "N371DA", "737-900": "N801DZ", "757-300": "N581NW", "767-400er": "N825MH"},
+    "EK": {"777-300er": "A6-ENA", "777-200lr": "A6-EWA", "a380-800": "A6-EDA", "a350-900": "A6-EXA"},
+    "SQ": {"a350-900": "9V-SMA", "a380-800": "9V-SKA", "777-300er": "9V-SWA", "787-10": "9V-SCA", "737-max-8": "9V-MBA"},
+    "LH": {"a319-100": "D-AILA", "a320-200": "D-AIZA", "a320neo": "D-AINA", "a321-200": "D-AIRA", "a321neo": "D-AIEA", "a330-300": "D-AIKA", "a340-300": "D-AIGL", "a350-900": "D-AIXA", "747-8i": "D-ABYA", "a380-800": "D-AIMA", "787-9": "D-ABPA"},
+    "AI": {"a350-900": "VT-JRA", "777-300er": "VT-ALJ", "787-8": "VT-ANA"},
+}
+
+
+def lettering(text, face, space, height=160):
+    """Text as a picture of how much paint there is."""
+    font = ImageFont.truetype(str(FONTS / f"{face}.ttf"), height)
+    x, at = 0.0, []
+    for one in text:
+        at.append(x)
+        x += font.getlength(one) + space * height
+    image = Image.new("L", (int(x) + height, height * 2))
+    pen = ImageDraw.Draw(image)
+    for one, left in zip(text, at):
+        pen.text((height // 2 + left, height // 4), one, font=font, fill=255)
+    return np.asarray(image.crop(image.getbbox()), np.float32) / 255
+
+
+def write(craft, p, color, text, face, tone, start, length, middle, space):
+    """Writes on both sides of the fuselage, each to be read from its own side. All in meters, `middle` in height."""
+    mask = lettering(text, face, space)
+    rows, columns = mask.shape
+    tall = length * rows / columns
+    z0 = np.clip((middle - craft.axis_z) / craft.radius, -0.95, 0.95)
+    # Along the curve of the skin, so that letters aren't stretched where it bends away.
+    round_ = np.arctan2(p["z"] - craft.axis_z, np.abs(p["y"])) * craft.radius
+    up = round_ - np.arcsin(z0) * craft.radius
+    # The nose is at the left of those who look at the left side, and at the right of the others.
+    along_ = np.where(p["y"] > 0, p["s"] - start, start + length - p["s"])
+    row, column = (0.5 - up / tall) * rows, along_ / length * columns
+    near = (row > -2) & (row < rows + 2) & (column > -2) & (column < columns + 2) & (p["kind"] == BODY)
+    if not near.any():
+        return color
+    much = np.zeros(row.shape, np.float32)
+    # Several looks for each dot, or thin strokes would break.
+    step = columns / length / p["density"] / 3
+    for a in (-1, 0, 1):
+        for b in (-1, 0, 1):
+            much[near] += map_coordinates(mask, [row[near] + a * step, column[near] + b * step], order=1) / 9
+    return mix(color, rgb(tone), much)
+
+
+def write_fin(craft, p, color, text, face, tone, back, high, long, climbs):
+    mask = lettering(text, face, 0.0)
+    rows, columns = mask.shape
+    tall = craft.fin_high - craft.fin_low
+    z0 = craft.fin_low + high * tall
+    front, rear = (np.interp(z0, craft.fin_level, v) for v in (craft.fin_front, craft.fin_back))
+    s0 = front + (rear - front) * back
+    ahead, up = (p["s"] - s0) * np.where(p["y"] > 0, 1, -1), p["z"] - z0
+    if climbs:
+        # Along the lean of the front edge, reading upward. On the right side the lean goes the other way.
+        lean = np.arctan2(1.0, craft.fin_lean)
+        side = np.where(p["y"] > 0, 1, -1)
+        turn = np.where(side > 0, lean, -(np.pi - (np.pi - lean)))
+        x, y = ahead * np.cos(turn) + up * np.sin(turn), -ahead * np.sin(turn) + up * np.cos(turn)
+        x, y = np.where(side > 0, x, x), y
+    else:
+        x, y = ahead, up
+    length = long * tall
+    high_ = length * rows / columns
+    row, column = (0.5 - y / high_) * rows, (0.5 + x / length) * columns
+    near = (row > -2) & (row < rows + 2) & (column > -2) & (column < columns + 2) & (p["kind"] == FIN)
+    much = np.zeros(row.shape, np.float32)
+    if near.any():
+        much[near] = map_coordinates(mask, [row[near], column[near]], order=1)
+    return mix(color, rgb(tone), much)
 
 
 class Craft:
@@ -46,7 +161,7 @@ class Craft:
 
     def __init__(self, file):
         self.file, self.pictures = file, {}
-        hull = np.load(BAKED / f"{file}-hull.npz")
+        hull = baked(f"{file}-hull")
         self.at, self.middle, self.half, self.wide = hull["axis"]
         _, self.axis_z, self.radius, self.radius_y = hull["about"]
         self.nose, self.long = self.at[-1], self.at[-1] - self.at[0]
@@ -60,6 +175,7 @@ class Craft:
             hull["detail"][(hull["s"] < 8) & (hull["t"] > 0.4) & (hull["light"] < 0.4)] = 0
         self.fin_shape()
         self.window_line()
+        self.between()
         self.mask = None
         if file.startswith("a350") or file == "a330-900":
             p = self.pictures["parts"]
@@ -75,13 +191,19 @@ class Craft:
             p["kind"][(p["kind"] == FIN) & (p["t"] < 1.05) & (np.abs(p["y"]) > self.radius * 0.12)] = BODY
 
     def read(self, file, label):
-        data = dict(np.load(BAKED / f"{file}-{label}.npz"))
+        data = baked(f"{file}-{label}")
         kind = data["kind"]
         # Points between the parts take after the nearest one, so that no seams show from afar.
         empty = kind == 255
         near = distance_transform_edt(empty, return_distances=False, return_indices=True)
         place, color, shade = (data[k][tuple(near)].astype(np.float32) for k in ("place", "color", "shade"))
         kind = kind[tuple(near)]
+        if label == "hull":
+            # Letters need more dots than the bake has.
+            place = np.stack([zoom(place[..., k], FINER, order=1, grid_mode=True, mode="nearest") for k in range(3)], -1)
+            color = np.stack([zoom(color[..., k], FINER, order=1, grid_mode=True, mode="nearest") for k in range(4)], -1)
+            shade = zoom(shade, FINER, order=1, grid_mode=True, mode="nearest")
+            kind = np.repeat(np.repeat(kind, FINER, 0), FINER, 1)
         if file == "777-200lr" and label == "parts":
             # Wing and flaps lie on each other in this one, which looks like shadow.
             shade = np.where((kind == WING) | (kind == HSTAB), np.maximum(shade, 200), shade)
@@ -126,6 +248,16 @@ class Craft:
         count, edge = np.histogram(p["t"][here], bins=40, range=(-0.15, 0.62))
         self.window = float((edge[count.argmax()] + edge[count.argmax() + 1]) / 2) if here.sum() > 200 else 0.25
 
+    def between(self):
+        """On an A380 the names and stripes go by the lower deck, not by the row of windows near the roof."""
+        if self.file == "a380-800":
+            self.window = -0.12
+        elif self.file == "747-8i":
+            self.window = -0.10
+        elif self.file.startswith("a220"):
+            # Its windows are of glass, so the painting doesn't show them.
+            self.window = 0.37
+
     def fin_place(self, p):
         """Height along the fin, how far from its front to its rear edge, and how far behind the front edge as a
         part of the length of its foot: lines along the front edge keep the same value of that."""
@@ -158,7 +290,7 @@ def plain(c, p, q):
 
 
 def klm(c, p, q):
-    light, dark = rgb("#1f9ede"), rgb("#0b2d63")
+    light, dark = rgb("#1483d2"), rgb("#0b2d63")
     f, t = p["s"] / c.long, p["t"]
     edge = curve(f, (0, -0.62), (0.03, -0.5), (0.12, -0.2), (0.2, -0.14), (0.8, -0.14), (0.92, 0.12), (1, 0.42))
     body = mix(np.broadcast_to(WHITE, (*t.shape, 3)), dark, soft(t - edge + 0.13))
@@ -202,13 +334,13 @@ def air_india(c, p, q):
     # The frame of a window, in steps: dark, gold and red. The bands go on around the rear of the fuselage.
     fin = np.broadcast_to(WHITE, (*h.shape, 3))
     slant = h - 0.10 * d
-    fin = mix(fin, wine, soft(m - 0.20, 0.012) * soft(0.40 - slant, 0.012))
-    fin = mix(fin, red, soft(m - 0.40, 0.012) * soft(0.78 - slant, 0.012))
-    fin = mix(fin, gold, soft(m - 0.38, 0.012) * soft(0.62 - slant, 0.012))
-    fin = mix(fin, red, soft(m - 0.56, 0.012) * soft(0.50 - slant, 0.012))
+    fin = mix(fin, wine, soft(m - 0.12, 0.012) * soft(0.56 - slant, 0.012))
+    fin = mix(fin, red, soft(m - 0.28, 0.012) * soft(0.90 - slant, 0.012))
+    fin = mix(fin, gold, soft(m - 0.27, 0.012) * soft(0.74 - slant, 0.012))
+    fin = mix(fin, red, soft(m - 0.42, 0.012) * soft(0.62 - slant, 0.012))
     down = c.axis_z + c.radius - p["z"]
     behind = p["s"] - c.fin_root + 0.04 * down
-    for part, color in ((0.20, wine), (0.38, gold), (0.56, red)):
+    for part, color in ((0.12, wine), (0.27, gold), (0.42, red)):
         body = mix(body, color, soft(behind - part * c.fin_foot))
     reach = np.abs(p["y"])
     tips = np.abs(p["y"][p["kind"] == WINGLET]) if (p["kind"] == WINGLET).any() else np.array([0.0, 1.0])
@@ -251,18 +383,20 @@ def emirates(c, p, q):
 
 
 def american(c, p, q):
-    silver, blue, red = rgb("#cdd1d6"), rgb("#1267ab"), rgb("#c8202f")
+    silver, blue, red = rgb("#d6dade"), rgb("#1267ab"), rgb("#c8202f")
     h, d, _ = q
     # Bands, blue in the front half and red in the rear, and only red ones at the foot.
-    band = np.abs((h - 0.05 * d) * 9.5 % 1 - 0.5)
+    split = soft(h - 0.24 - 0.62 * d, 0.012)
+    level = (h - 0.07 * d) * 6.6
+    band = np.abs((level + 0.5 * (1 - split)) % 1 - 0.5)
     fin = np.broadcast_to(rgb("#eceef0"), (*h.shape, 3))
-    front = soft(0.52 - d, 0.015) * soft(h - 0.21, 0.01)
-    on = soft(0.29 - band, 0.04) * soft(d - 0.05, 0.02)
+    front = split
+    on = soft(0.27 - band, 0.05) * soft(d - 0.04, 0.02)
     fin = mix(mix(fin, red, on * (1 - front)), blue, on * front)
     fin = mix(fin, silver, soft(0.03 - d, 0.02))
     t = p["t"]
     behind = (p["s"] - c.fin_root) / c.fin_foot
-    body = mix(np.broadcast_to(silver, (*h.shape, 3)), red, soft(behind - 0.12 - 0.25 * (0.9 - t), 0.01) * soft(1.35 - behind, 0.02) * soft(t - 0.12, 0.02) * soft(0.92 - t, 0.02))
+    body = mix(np.broadcast_to(silver, (*h.shape, 3)), red, soft(behind - 0.12 - 0.25 * (0.9 - t), 0.01) * soft(1.35 - behind, 0.02) * np.maximum(soft(t - 0.18, 0.02) * soft(0.44 - t, 0.02), soft(t - 0.62, 0.02) * soft(0.90 - t, 0.02)))
     return dict(body=body, fin=fin, engine=silver, winglet=silver)
 
 
@@ -286,7 +420,7 @@ def corendon_dutch(c, p, q):
 
 
 def tui(c, p, q):
-    light, navy = rgb("#5fc0ea"), rgb("#10294d")
+    light, navy = rgb("#48aee4"), rgb("#10294d")
     f, t = p["s"] / c.long, p["t"]
     edge = curve(f, (0, -0.3), (0.16, -0.25), (0.27, 0.2), (0.38, 0.68), (0.47, 0.72), (0.58, 0.45), (0.7, 0.0), (0.82, -0.32), (1, -0.45))
     body = mix(np.broadcast_to(WHITE, (*t.shape, 3)), light, soft(t - edge))
@@ -323,7 +457,7 @@ AIRLINES = {
 }
 
 
-def painted(craft, livery):
+def painted(craft, livery, airline=""):
     done = {}
     for label, p in craft.pictures.items():
         kind, shape = p["kind"], p["kind"].shape
@@ -336,6 +470,9 @@ def painted(craft, livery):
             color[here] = value if value.ndim == 1 else value[here]
         color[kind == HSTAB] = GREY
         detail = p["detail"].copy()
+        if craft.file.startswith("737-max"):
+            # Its windows are painted paler than those of the others.
+            detail = np.clip((detail - 0.32) / 0.6, 0, 1)
         # Domes on the roof are white.
         dome = (kind == BODY) & (p["t"] > 1.02) if label == "parts" else np.zeros(shape, bool)
         detail[dome] = 1
@@ -345,7 +482,7 @@ def painted(craft, livery):
         # Exhausts keep the dark metal of the source. The A220's comes from an aircraft with black engines.
         dark = engine & (p["light"] < (0.2 if craft.file.startswith("777") else 0.45)) & (not craft.file.startswith("a220"))
         color[dark] = p["source"][dark]
-        detail[engine] = np.maximum(detail[engine], 0.75)
+        detail[engine] = np.maximum(detail[engine], 1 if craft.file.startswith("a220") else 0.75)
         detail[kind == WING] = np.maximum(detail[kind == WING], 0.88 if craft.file == "777-200lr" else 0.62)
         if label == "parts":
             detail[kind == BODY] = np.maximum(detail[kind == BODY], 0.62)
@@ -359,6 +496,16 @@ def painted(craft, livery):
                     if here.sum() > 100:
                         first = np.percentile(p["s"][here], 0.2)
                         color[here & (p["s"] < first + 0.2)] = METAL
+        if label == "hull":
+            line = craft.axis_z + craft.window * craft.radius
+            for text, face, tone, start, length, above, space, _ in NAMES.get(airline, []):
+                color = write(craft, p, color, text, face, tone, start * craft.long, length * craft.long, line + above * craft.radius, space)
+            mark = MARKS.get(airline, {}).get(craft.file)
+            if mark:
+                tone = "#ffffff" if airline == "KL" else "#1d2430"
+                color = write(craft, p, color, mark, "arialbd", tone, 0.775 * craft.long, 0.62 * len(mark) * 0.44, line + 0.30 * craft.radius, 0.0)
+        if airline in FINS:
+            color = write_fin(craft, p, color, *FINS[airline])
         window = (kind == BODY) & (detail < 0.4)
         color = color * (0.25 + 0.75 * detail[..., None])
         color[window] = color[window] * 0.35 + np.array([0.045, 0.055, 0.075]) * 0.65
@@ -398,9 +545,9 @@ if __name__ == "__main__":
         for airline in ["", *sorted(flown.get(name, []))]:
             if wanted and file not in wanted and f"{file}@{airline}" not in wanted:
                 continue
-            for label, image in painted(craft, AIRLINES[airline]).items():
+            for label, image in painted(craft, AIRLINES[airline], airline).items():
                 path = OUT / f"{file}-{airline.lower() or 'plain'}-{label}.webp"
-                image.save(path, quality=86 if label == "hull" else 78, method=5)
+                image.save(path, quality=84 if label == "hull" else 78, method=5)
                 total += path.stat().st_size
         print(f"{file}: windows at {craft.window:.2f}, fin from {craft.fin_root:.1f} m, {', '.join(sorted(flown.get(name, []))) or 'no airline'}", flush=True)
     if not sys.argv[1:]:

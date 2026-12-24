@@ -650,6 +650,135 @@ select.field optgroup {
   margin-left: auto;
 }
 
+/* Time first, and then where it leads. */
+.by-time {
+  margin-bottom: 1rem;
+}
+.by-time-choice {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--quiet);
+}
+.by-time-choice strong {
+  color: var(--text);
+  font-size: 2.5rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.by-time .slider {
+  display: block;
+}
+.by-time .slider output {
+  display: none;
+}
+.by-time .slider-track {
+  width: 100%;
+}
+.by-time-choice b {
+  color: var(--text);
+}
+.by-time-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.5rem 0 0.75rem;
+}
+.by-time-list li + li {
+  border-top: 1px solid var(--line);
+}
+.by-time-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0.5rem;
+  border-radius: 0.75rem;
+  text-align: left;
+}
+.by-time-list button:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.by-time-list button > span {
+  display: grid;
+}
+.by-time-list button > span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.by-time-list small {
+  color: var(--quiet);
+}
+
+.seat-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1.5rem;
+  margin-top: 1.25rem;
+  max-width: 46rem;
+}
+
+.crew {
+  position: fixed;
+  left: 50%;
+  top: 4.25rem;
+  translate: -50% 0;
+  z-index: 3;
+  width: max-content;
+  max-width: min(34rem, 80vw);
+  text-align: center;
+  font-size: 1.25rem;
+  color: white;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.75), 0 0 18px rgb(0 0 0 / 0.5);
+  opacity: 0;
+  transition: opacity calc(0.6s * var(--motion, 1));
+  pointer-events: none;
+}
+.crew[data-shown="true"] {
+  opacity: 1;
+}
+.crew small {
+  display: block;
+  font-size: 0.8125rem;
+  opacity: 0.85;
+}
+
+/* A card of paper, like the one in the seat pocket. The same in every theme. */
+.safety-card {
+  position: fixed;
+  right: 1.5rem;
+  top: 22rem;
+  z-index: 3;
+  width: 19rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.5rem;
+  background: #f4efe3;
+  color: #1d2026;
+  box-shadow: 0 12px 34px rgb(0 0 0 / 0.38);
+  rotate: 1.2deg;
+}
+.safety-card header {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid #1d2026;
+}
+.safety-card ol {
+  margin: 0.75rem 0;
+  padding-left: 1.25rem;
+  list-style: decimal;
+  display: grid;
+  gap: 0.5rem;
+}
+.safety-card .link {
+  color: #5a3d00;
+}
+[data-immersed="true"] .safety-card {
+  display: none;
+}
+
 /* The boarding pass is paper, so it looks the same in every theme. */
 .boarding {
   height: 100%;
@@ -1022,10 +1151,20 @@ select.field optgroup {
   inset: 0 0 auto;
   height: 6rem;
   pointer-events: none;
-  background: linear-gradient(rgb(4 8 16 / 0.6), transparent);
+  background: linear-gradient(rgb(4 8 16 / 0.34), transparent);
 }
 :root[data-world="true"] .title-bar {
   color: white;
+}
+
+/* A lens gathers less light toward its corners. */
+.cabin-view::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 48%, transparent 52%, rgb(6 8 14 / 0.42) 118%);
 }
 
 /* Full screen: the picture, the time, and the credits that its makers ask for. */

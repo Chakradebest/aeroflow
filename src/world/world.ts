@@ -31,18 +31,21 @@ import {
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { subsolarPoint } from '../earth/sun';
 import type { Eye } from '../cabin/cabin';
-import { distanceKm, statusAt } from '../flight/route';
+import { attitudeAt } from '../flight/attitude';
+import { Path, stripFor } from '../flight/path';
+import { distanceKm, heading, statusAt } from '../flight/route';
 import type { Flight, Preferences, Tone } from '../ipc';
 import type { Theme } from '../theme/themes';
 import { air } from './air';
 import { Buildings } from './buildings';
 import { type Camera, Craft, ease, type Pose } from './craft';
 import { RouteLine } from './route-line';
-import { localPicture, MapLayer, nightPicture, PhotoLayer, PictureLayer } from './imagery';
+import { EarthLayer, MapLayer, nightPicture, PhotoLayer, PictureLayer } from './imagery';
 import type { Contact } from '../radar/types';
 import { Names } from './names';
 import { work } from './pool';
 import { NASA_CREDIT, TERRAIN_CREDIT } from './sources';
+import { around, keyOf } from './tiles';
 import { Traffic } from './traffic';
 
 export type Mode = 'satellite' | 'map' | 'terrain' | 'night' | 'minimal' | 'cities';
@@ -84,10 +87,10 @@ export interface View {
 }
 
 const QUALITY = {
-  low: { pixels: 0.75, error: 3.5, buildings: 1, msaa: 1, shadows: 0 },
-  medium: { pixels: 1, error: 2.8, buildings: 1.5, msaa: 2, shadows: 0 },
-  high: { pixels: 1.5, error: 2.1, buildings: 2.5, msaa: 4, shadows: 2048 },
-  ultra: { pixels: 2, error: 1.5, buildings: 3.5, msaa: 4, shadows: 4096 },
+  low: { pixels: 0.75, error: 3.5, buildings: 1, msaa: 1, shadows: 0, clouds: 30 },
+  medium: { pixels: 1, error: 2.8, buildings: 1.5, msaa: 2, shadows: 0, clouds: 44 },
+  high: { pixels: 1.5, error: 2.1, buildings: 2.5, msaa: 4, shadows: 2048, clouds: 64 },
+  ultra: { pixels: 2, error: 1.5, buildings: 3.5, msaa: 4, shadows: 4096, clouds: 96 },
 } as const;
 
 /** Buildings are too small to see from higher up. */
@@ -95,8 +98,8 @@ const BUILDINGS_BELOW = 9_000;
 /** From here on up, day and night are always real. */
 const REAL_LIGHT_ABOVE = 2_500_000;
 
-/** East, north and up: sunlight from the southeast, halfway up the sky. */
-const DOWNWARD = new Cartesian3(-0.62, 0.5, -0.6);
+/** East, north and up: sunlight from the southeast, a third up the sky, as in the good hours for pictures. */
+const DOWNWARD = new Cartesian3(-0.66, 0.5, -0.5);
 
 export class World {
   private readonly widget: CesiumWidget;
@@ -107,7 +110,7 @@ export class World {
   private readonly daylight = new DirectionalLight({ direction: new Cartesian3(0, 0, -1), intensity: 1.4 });
   private look: Look | undefined;
   private cities: Cesium3DTileset | undefined;
-  private flight: { flight: Flight; share: () => number } | undefined;
+  private flight: { flight: Flight; share: () => number; path: Path; ground: [number, number] } | undefined;
   /** Where the user looks in flight, relative to straight ahead. */
   private glance = { heading: 0, pitch: 0, raise: 1 };
   private floor = 0;
@@ -117,7 +120,7 @@ export class World {
   private craft: Craft | undefined;
   private traffic: Traffic | undefined;
   private view: Camera = 'follow';
-  private smooth: { pitch: number; roll: number; height: number } | undefined;
+  private base: number | undefined;
   private drawn = 0;
   private seen = '';
   private readonly timer: number;
@@ -172,7 +175,16 @@ export class World {
     // Air between the eye and the mountains. Without it they look like a model.
     // Cesium's own fog only decides which far tiles may be coarse. air.ts does the looks.
     scene.fog.visualDensityScalar = 0;
-    scene.postProcessStages.add(air(scene, () => this.buildings.dark, () => (this.look?.color === 'natural' ? [0, 0] : this.look?.color === 'vivid' ? [0.24, 0.2] : [0, 0.1])));
+    scene.postProcessStages.add(
+      air(scene, {
+        night: () => this.buildings.dark,
+        grade: () => (this.look?.color === 'natural' ? [0, 0] : this.look?.color === 'vivid' ? [0.12, 0.22] : [0, 0.1]),
+        // Only where they can be told from the map, and never between the eye and a map.
+        clouds: () => (this.flight && this.look?.mode === 'satellite' && this.view !== 'flat' ? 0.42 : 0),
+        steps: this.quality.clouds,
+        floor: () => Math.min(this.floor, this.pose?.below ?? this.floor),
+      }),
+    );
     // What is on screen comes first. Neighbors would double the waiting.
     globe.preloadSiblings = false;
     globe.tileCacheSize = 400;
@@ -182,9 +194,14 @@ export class World {
     shadowMap.maximumDistance = 4500;
     shadowMap.softShadows = true;
     shadowMap.darkness = 0.62;
+    // Cesium's own margins are meant for hills. On the round side of a fuselage they leave ridges.
+    const bias = (shadowMap as unknown as { _primitiveBias?: Record<string, unknown> })._primitiveBias;
+    if (bias) Object.assign(bias, { normalOffsetScale: 3, depthBias: 0.0004, normalShadingSmooth: 0.4, polygonOffsetFactor: 2.5, polygonOffsetUnits: 8 });
     scene.highDynamicRange = false;
     // Its star pictures are too coarse for a large window.
     if (scene.skyBox) scene.skyBox.show = false;
+    // By day it would hang in the sky as a dark ball.
+    if (scene.moon) scene.moon.show = false;
     scene.backgroundColor = Color.fromCssColorString('#04060b');
     if (scene.skyAtmosphere) {
       // Near the horizon it is too green by itself.
@@ -249,7 +266,7 @@ export class World {
       return;
     }
     const vivid = color === 'vivid' ? { saturation: 1.1, contrast: 1.04, gamma: 1.2 } : {};
-    add(new PictureLayer(localPicture('day.webp'), 8192, NASA_CREDIT, mode === 'satellite' ? color : 'natural'), { ...vivid, brightness: 1.15 });
+    add(new EarthLayer(NASA_CREDIT, mode === 'satellite' ? color : 'natural'), { ...vivid, brightness: 1.15 });
     // On the night side, the lamps, over everything else. Up close they would only be blots.
     const lamps = () =>
       add(new PictureLayer(nightPicture(), 4096, NASA_CREDIT), {
@@ -357,12 +374,28 @@ export class World {
     this.craft = undefined;
     this.line?.destroy();
     this.line = flight ? new RouteLine(this.scene, flight) : undefined;
-    this.flight = flight ? { flight, share } : undefined;
-    this.smooth = undefined;
+    this.ahead.at = 0;
+    this.flight = flight ? { flight, share, path: new Path(flight), ground: [0, 0] } : undefined;
+    this.base = undefined;
+    if (flight && this.options.online) void this.findRunways(this.flight as NonNullable<World['flight']>);
     // In flight every frame is another one.
     this.scene.requestRenderMode = !flight;
     if (flight) this.craft = new Craft(this.scene, flight, this.tell.problem);
     this.setCamera(this.view);
+  }
+
+  /** Where it takes off and lands. Until this is known, or offline, it leaves over the middle of the airport. */
+  private async findRunways(of: NonNullable<World['flight']>) {
+    const { from, to } = of.flight;
+    const spot = ({ lon, lat }: { lon: number; lat: number }) => ({ lon, lat });
+    const [first, second, low, high] = await Promise.all([
+      work('runways', spot(from)).catch(() => []),
+      work('runways', spot(to)).catch(() => []),
+      work('heightAt', { ...spot(from), z: 12 }),
+      work('heightAt', { ...spot(to), z: 12 }),
+    ]);
+    of.ground = [low, high];
+    of.path = new Path(of.flight, stripFor(first, heading(from, to)), stripFor(second, (heading(to, from) + 180) % 360));
   }
 
   /** From where the flight is watched. */
@@ -370,7 +403,7 @@ export class World {
     if (this.gone) return;
     this.view = view;
     // A narrow angle from far above looks like a map.
-    if (view !== 'inside') this.setAngle(CesiumMath.toRadians(view === 'flat' ? 30 : 60));
+    if (view !== 'inside') this.setAngle(CesiumMath.toRadians(view === 'flat' ? 30 : view === 'outside' ? 55 : 45));
     this.glance = { heading: 0, pitch: 0, raise: 1 };
     this.pan = { east: 0, north: 0 };
     this.craft?.reset();
@@ -455,6 +488,7 @@ export class World {
       const up = Cartesian3.normalize(this.widget.camera.positionWC, new Cartesian3());
       const { lon, lat } = subsolarPoint(new Date());
       const sun = Cartesian3.normalize(Cartesian3.fromDegrees(lon, lat), new Cartesian3());
+      if (this.craft) Cartesian3.clone(sun, this.craft.toSun);
       this.buildings.night = Math.max(0, Math.min(1, (0.06 - Cartesian3.dot(up, sun)) / 0.2));
       return;
     }
@@ -465,6 +499,7 @@ export class World {
     Matrix4.multiplyByPointAsVector(frame, DOWNWARD, direction);
     Cartesian3.normalize(direction, direction);
     this.scene.light = this.daylight;
+    if (this.craft) Cartesian3.negate(direction, this.craft.toSun);
   }
 
   /** Set by a cabin: where its passenger looks from. */
@@ -490,47 +525,95 @@ export class World {
   }
 
   /** Where the aircraft is now, how it lies in the air, and where that puts the eye. */
-  private goAlong({ flight, share }: { flight: Flight; share: () => number }) {
+  private goAlong({ flight, share, path, ground }: NonNullable<World['flight']>) {
     const now = performance.now();
     const seconds = Math.min(0.1, (now - this.drawn) / 1000);
     this.drawn = now;
     const along = share();
-    const { position, altitude, heading } = statusAt(flight, along);
-    // Never into a hill, whatever the simulated altitude says.
-    const height = Math.max(this.floor + 120, altitude);
-    const ahead = statusAt(flight, Math.min(1, along + 0.004));
-    const climb = Math.max(-1, Math.min(1, (ahead.altitude - altitude) / 1500));
-    // It never flies perfectly still.
+    const status = statusAt(flight, along);
+    const { lon, lat, heading, bank } = path.at(status.flownKm);
+    const { pitch, rolling } = attitudeAt(flight, status.flownKm);
+    // The simulated height is above the airports. Up high it counts from the sea, as altitudes do.
+    const below = this.scene.globe.getHeight(Cartographic.fromDegrees(lon, lat));
+    const field = ground[0] + (ground[1] - ground[0]) * along;
+    const share_ = Math.min(1, status.height / 6000);
+    let base = field * (1 - share_);
+    // On and near the runway only the ground that is drawn counts.
+    if (below !== undefined) base += (below - base) * Math.max(0, 1 - status.height / 900);
+    // Never into a hill, whatever the simulated height says.
+    if (below !== undefined) base = Math.max(base, below + (rolling ? 0 : Math.min(120, status.height * 0.3)) - status.height, rolling ? below : -1e4);
+    this.base = this.base === undefined ? base : ease(this.base, base, seconds, rolling ? 6 : 1.5);
+    const height = this.base + status.height + (this.craft?.stands ?? 0);
+    // It never flies perfectly still, least of all near the ground.
     const t = now / 1000;
-    const goal = {
-      pitch: 2 + climb * 7 + Math.sin(t * 0.31) * 0.25,
-      roll: Math.sin(t * 0.23) * 0.9 + Math.sin(t * 0.097) * 1.3,
+    const loose = Math.min(1, status.height / 60);
+    const rough = 1 + 1.2 * Math.max(0, 1 - status.height / 2500);
+    const pose = {
+      lon, lat, height, heading,
+      pitch: pitch + (Math.sin(t * 0.31) * 0.12 + Math.sin(t * 0.83) * 0.05) * rough * loose,
+      roll: bank + (Math.sin(t * 0.23) * 0.45 + Math.sin(t * 0.61) * 0.2) * rough * loose,
     };
-    this.smooth ??= { ...goal, height };
-    this.smooth.pitch = ease(this.smooth.pitch, goal.pitch, seconds, 0.8);
-    this.smooth.roll = ease(this.smooth.roll, goal.roll, seconds, 0.8);
-    this.smooth.height = ease(this.smooth.height, height, seconds, 0.9);
-    const pose = { ...position, height: this.smooth.height, heading, pitch: this.smooth.pitch, roll: this.smooth.roll };
+    this.pose = { ...pose, above: status.height, below, base: this.base, flown: status.flownKm };
+    if (this.craft) {
+      this.craft.ground = below ?? this.base;
+      this.craft.low = status.height;
+      this.craft.rising = along < 0.5;
+    }
+    this.lookAhead(flight, path, status.flownKm, now);
     if (this.craft) this.craft.night = this.buildings.dark;
     if (this.line) this.line.show(this.view === 'flat' ? along : undefined);
     if (this.view === 'flat') return this.lookDown(flight, pose, seconds);
     this.craft?.place(pose, this.view, seconds);
     if (this.view === 'inside') return this.lookFromSeat();
-    if (this.view !== 'outside') return;
-    const { heading: turned, pitch, raise } = this.glance;
+    if (this.view !== 'outside') {
+      if (this.craft && this.view !== 'free') this.setAngle(CesiumMath.toRadians(this.craft.lens));
+      return;
+    }
+    const { heading: turned, pitch: looked, raise } = this.glance;
     this.widget.camera.setView({
       destination: Cartesian3.fromDegrees(
-        position.lon,
-        position.lat,
-        Math.max(this.floor + 200, this.smooth.height * raise + (1 - Math.min(1, raise)) * this.floor),
+        lon,
+        lat,
+        Math.max(this.floor + 5, height * raise + (1 - Math.min(1, raise)) * this.floor),
       ),
       orientation: new HeadingPitchRoll(
         CesiumMath.toRadians(heading + turned),
-        CesiumMath.toRadians(Math.max(-89, pitch - 7 - 11 * Math.min(1, altitude / 11_000))),
-        CesiumMath.toRadians(this.smooth.roll),
+        CesiumMath.toRadians(Math.max(-89, pitch + looked - 4 - 9 * Math.min(1, status.height / 11_000))),
+        CesiumMath.toRadians(pose.roll),
       ),
     });
   }
+
+  /** Loads the ground that the flight is about to reach. In a short session it travels faster than any real one. */
+  private lookAhead(flight: Flight, path: Path, flown: number, now: number) {
+    const { ahead } = this;
+    if (now - ahead.at < 700) return;
+    const speed = ahead.at ? Math.max(0, (flown - ahead.flown) / Math.max(0.1, (now - ahead.at) / 1000)) : 0;
+    // At the very beginning: the place where it is.
+    const first = ahead.at === 0;
+    const known = first || speed < 60;
+    [ahead.at, ahead.flown] = [now, flown];
+    if (!known) return;
+    // What rushes past needs less detail.
+    this.scene.globe.maximumScreenSpaceError = this.quality.error * (1 + Math.min(1.4, speed / 1.6));
+    if (!this.options.online || this.look?.mode !== 'satellite' || this.view === 'flat') return;
+    if (ahead.done.size > 4000) ahead.done.clear();
+    const total = distanceKm(flight.from, flight.to);
+    for (const seconds of first ? [0] : [3, 8, 15, 24]) {
+      const there = Math.min(total, flown + (first ? 0 : Math.max(speed, 0.03) * seconds));
+      const { lon, lat } = path.at(there);
+      const above = Math.max(0.35, statusAt(flight, there / total).height / 1000);
+      const level = Math.max(7, Math.min(17, Math.round(Math.log2((40_075 * Math.cos(CesiumMath.toRadians(lat))) / (above * 0.75)))));
+      for (const [z, radius] of first ? ([[level - 2, 1.5], [level, 2]] as const) : ([[level - 3, 1], [level - 1, 1.4], [level, 1]] as const))
+        for (const tile of around(lon, lat, z, radius)) {
+          const key = keyOf(tile);
+          if (ahead.done.has(key)) continue;
+          ahead.done.add(key);
+          void work('warm', { ...tile, soon: first }).catch(() => ahead.done.delete(key));
+        }
+    }
+  }
+  private readonly ahead = { at: 0, flown: 0, done: new Set<string>() };
 
   /** As on a map: north is up, and the aircraft is drawn as large as it needs to be. */
   private lookDown(flight: Flight, pose: Pose, seconds: number) {
@@ -545,6 +628,7 @@ export class World {
     });
   }
   private above: number | undefined;
+  private pose: (Pose & Record<string, number | undefined>) | undefined;
 
   /** For measuring: called with the time of every frame that was drawn. */
   onFrame(then: (now: number) => void): () => void {
@@ -573,6 +657,11 @@ export class World {
     const slices = (this.scene as unknown as { _view: { frustumCommandsList: { near: number; far: number }[] } })._view.frustumCommandsList;
     return {
       craft: this.craft?.ready ?? false,
+      pose: this.pose,
+      waiting: (() => {
+        const { _surface: s } = this.scene.globe as unknown as { _surface: Record<string, unknown[]> };
+        return ['_tileLoadQueueHigh', '_tileLoadQueueMedium', '_tileLoadQueueLow'].map((key) => s[key]?.length ?? 0).join('/');
+      })(),
       slices: slices.map(({ near, far }) => [near, far]), buildings: this.buildings.count, loaded: this.scene.globe.tilesLoaded, layers: this.scene.imageryLayers.length };
   }
 

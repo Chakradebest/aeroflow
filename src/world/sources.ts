@@ -31,8 +31,8 @@ export const SENTINEL: Photos = {
   bounds: [-180, -85, 180, 85],
 };
 
-/** Below this level the photos from space are as good, and the same everywhere. */
-export const AERIAL_FROM = 12;
+/** Below this level the photos from space are as good, the same everywhere, and all from one quick server. */
+export const AERIAL_FROM = 14;
 
 /** Photos from aircraft, sharp enough to see cars. Published as open data by these countries. */
 export const AERIAL: Photos[] = [

@@ -27,7 +27,7 @@ export const colorsOf = (airline: string): Colors => COLORS[airline] ?? (COLORS.
 
 export type Mood = 'day' | 'evening' | 'night';
 export const MOODS: Record<Mood, { label: string; lamp: string; lamps: number; mood: number; screens: number }> = {
-  day: { label: 'Day', lamp: '#fff3e2', lamps: 1.15, mood: 0.12, screens: 1 },
+  day: { label: 'Day', lamp: '#ffeedb', lamps: 0.86, mood: 0.10, screens: 1 },
   evening: { label: 'Evening', lamp: '#ffc68c', lamps: 0.5, mood: 0.8, screens: 0.85 },
   night: { label: 'Night', lamp: '#8fa4d8', lamps: 0.05, mood: 0.42, screens: 0.5 },
 };

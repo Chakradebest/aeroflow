@@ -45,7 +45,9 @@ def shorter(kind, name, tail, fence=False):
     return [
         part("a320old", f"Models/a{kind}.fuselage.ac", {"*": f"a{kind}"}, at=MOVE, skip=r"Int$|Well"),
         part("a320", A320, {"Fuse-Main": "a320"}, only=wings, skip="FlapMech"),
-        part("a320", A320, {"Fuse-Main": "a320"}, at=(tail, 0, 0), only=TAIL, clip=lambda x, y, z: x < -9.5 and (z > 2.0 or abs(y) > 0.9)),
+        # Of the A320's fuselage only the fin. These types have a rear of their own under it.
+        part("a320", A320, {"Fuse-Main": "a320"}, at=(tail, 0, 0), only=r"^Fuselage$", clip=lambda x, y, z: x < -9.5 and z > 2.0),
+        part("a320", A320, {"Fuse-Main": "a320"}, at=(tail, 0, 0), only=r"^(Rudder|Hstabs|Elevator[LR])$", clip=lambda x, y, z: x < -9.5 and (z > 2.0 or abs(y) > 0.9)),
         engine(name),
     ]
 

@@ -181,6 +181,8 @@ export interface Preferences {
   touchVolume: number;
   /** Paper flies when a flight lands. */
   playful: boolean;
+  /** Lines of the cabin crew, and the card with rules at the start. */
+  crew: boolean;
   /** What the Earth looks like in flight and up close, and in the background. */
   mapMode: 'satellite' | 'map' | 'terrain' | 'minimal' | 'night';
   mapColor: Tone;

@@ -97,6 +97,21 @@ export class PictureLayer extends Layer {
   }
 }
 
+/** The built-in Earth, cut into squares by tools/earth_tiles.py. It is there at once, with or without a connection. */
+export class EarthLayer extends Layer {
+  override readonly hasAlphaChannel = false;
+  override readonly tileWidth = 512;
+  override readonly tileHeight = 512;
+
+  constructor(credit: string, private readonly tone: Tone = 'natural') {
+    super(new GeographicTilingScheme(), 4, new Credit(credit, true));
+  }
+
+  protected async make(x: number, y: number, z: number) {
+    return toned(await localPicture(`tiles/${z}/${x}/${y}.webp`), this.tone);
+  }
+}
+
 export async function localPicture(name: string): Promise<ImageBitmap> {
   const answer = await fetch(`/earth/${name}`);
   if (!answer.ok) throw new Error(`${name}: ${answer.status}`);

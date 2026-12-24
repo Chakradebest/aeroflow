@@ -166,6 +166,8 @@ pub struct Preferences {
     pub touch_volume: u32,
     /// Paper flies when a flight lands.
     pub playful: bool,
+    /// Lines of the cabin crew, and the card with rules at the start.
+    pub crew: bool,
     /// What the Earth looks like in flight and up close, and in the background.
     pub map_mode: MapMode,
     pub map_color: Tone,
@@ -224,6 +226,7 @@ impl Default for Preferences {
             moment_sounds: true,
             touch_volume: 60,
             playful: true,
+            crew: true,
             map_mode: MapMode::default(),
             map_color: Tone::default(),
             earth_color: Tone::Natural,

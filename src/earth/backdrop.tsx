@@ -1,6 +1,7 @@
+import { wayOf } from '../flight/way';
 import { type PointerEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { along, angleBetween } from '../flight/route';
-import type { Place, Session } from '../ipc';
+import type { Place } from '../ipc';
 import {
   type Screen,
   setEarthWorks,
@@ -11,7 +12,6 @@ import {
   useSession,
   useTheme,
 } from '../lib/state';
-import { elapsedMs } from '../lib/time';
 import { useNow } from '../lib/use-now';
 import { motionOf } from '../theme/themes';
 import { Earth, type Pose } from './earth';
@@ -42,9 +42,6 @@ const poseForRoute = (from: Place, to: Place, small: boolean): Pose => ({
   y: 0,
   lat: 0,
 });
-
-const shareOf = (session: Session, now: number) =>
-  session.totalSecs ? elapsedMs(session, now) / 1000 / session.totalSecs : 0;
 
 /** The route to show, if any: the flight in progress, or the one being planned. */
 function useRoute() {
@@ -134,7 +131,7 @@ export function Backdrop() {
     earth.current?.setRoute(from && to ? { from, to } : null, accent);
   }, [from, to, accent, earthQuality]);
 
-  const share = route?.session ? shareOf(route.session, now) : null;
+  const share = route?.session ? wayOf(route.session, now) : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: as above.
   useEffect(() => {
     earth.current?.setProgress(share);

@@ -1,5 +1,6 @@
 import { Cache } from '../world/tiles';
 import { paint, picturesOf } from './livery';
+import { spotsOf } from './skin';
 
 /** Types that look the same from outside share a model. As in tools/aircraft/paint.py. */
 const SAME: Record<string, string> = {
@@ -28,7 +29,9 @@ export async function paintedModel(aircraft: string, airline: string, open = fal
   const name = modelOf(aircraft);
   const [hull, parts] = picturesOf(name, airline);
   const [model, ...pictures] = await Promise.all([files.get(`/aircraft/${name}.glb`), files.get(hull), files.get(parts)]);
-  return paint(model, pictures, open);
+  // The fan of the open 737 MAX has gaps between its blades. 2 stands for one that has to be replaced.
+  const engines = spotsOf(name).engines.map((engine) => (name.startsWith('737-max') ? engine.with(6, 2) : engine));
+  return paint(model, pictures, open, engines.filter(([, , , , , pipe, fan]) => pipe === 0 || fan !== 1));
 }
 
 /** Length in meters, for placing cameras. Published figures. */

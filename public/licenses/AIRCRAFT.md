@@ -4,7 +4,7 @@ The files `public/aircraft/*` and `public/cabin/deck-*` are made from open aircr
 
 **Source.** The models as their authors edit them are in the projects below, at the version that each link names. Everything that AeroFlow did to them is in `tools/aircraft` of [its repository](https://github.com/Chakradebest/aeroflow): `python tools/aircraft/fetch.py` downloads the originals and the other scripts there repeat the work.
 
-**Changes** (December 2026): parts that can't be seen were removed, tailplanes, fins, wings and engines moved and stretched to match the makers' published drawings, some sizes lengthened or shortened, all surfaces put on new pictures, and new paint, light and screens made. Airline names and emblems were left out.
+**Changes** (December 2026): parts that can't be seen were removed, tailplanes, fins, wings and engines moved and stretched to match the makers' published drawings, some sizes lengthened or shortened, all surfaces put on new pictures, and new paint, light and screens made. Wheel bays and other openings were closed, some skin made anew, and a belly fairing added to the A220. Airline names stand in ordinary type; emblems were left out.
 
 | Project | Authors, as the project names them | License |
 |---|---|---|

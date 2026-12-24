@@ -1,0 +1,10 @@
+import { launch, newFolder, sleep } from '../app-driver.mjs';
+const app = await launch({ folder: newFolder(), port: 9611 });
+await app.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 1.25, mobile: false });
+await sleep(7000); await app.shot('g-home');
+await app.click('Settings'); await sleep(1200); await app.shot('g-settings');
+await app.run(`document.querySelector('.glass-bench').scrollIntoView({block:'start'})`); await sleep(500); await app.shot('g-bench');
+await app.click('Create flight'); await sleep(160); await app.shot('g-moving'); await sleep(1200); await app.shot('g-create');
+await app.click('Show names'); await sleep(1200); await app.shot('g-open');
+await app.click('Cabins and seats'); await sleep(6000); await app.shot('g-cabin');
+console.log(app.errors.slice(0, 6)); await app.kill(); process.exit(0);

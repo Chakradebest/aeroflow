@@ -1,20 +1,19 @@
 /** The aircraft itself in the landscape, and the cameras around it. */
 import { lengthOf, modelOf, paintedModel } from '../aircraft/models';
 import { bodyOf, engineOf, type Lamp, lampsOf, SKIN, spotsOf, TRACE } from '../aircraft/skin';
+import { fittings, gearModel, standsOn } from '../aircraft/gear';
 import type { Eye } from '../cabin/cabin';
+import { CUT, FILM, type Shot, SHOTS, type Still, type Triple } from './shots';
 import type { Flight } from '../ipc';
 import {
   Axis,
-  type Billboard,
-  BillboardCollection,
-  BlendOption,
   Cartesian4,
-  Color,
   CustomShader,
   LightingModel,
   UniformType,
   VaryingType,
   Cartesian3,
+  Cartographic,
   Math as CesiumMath,
   Matrix3,
   Matrix4,
@@ -23,22 +22,12 @@ import {
   Transforms,
 } from './cesium';
 
-export type Camera = 'flat' | 'inside' | 'outside' | 'follow' | 'rear' | 'front' | 'side' | 'wing' | 'above' | 'orbit' | 'free';
-
 /**
- * Where a camera stands and what it looks at, in lengths of the aircraft: forward, left, up.
- * `outside` looks out of the aircraft, and `free` is moved by the user.
+ * `outside` looks out of the aircraft, `free` is moved by the user, and `film` cuts between shots by itself.
+ * The rest are in shots.ts.
  */
-const PLACES: Record<Exclude<Camera, 'flat' | 'inside' | 'outside' | 'free'>, { at: Triple; to: Triple }> = {
-  follow: { at: [-1.4, 0.3, 0.26], to: [0.3, 0, 0] },
-  rear: { at: [-1.35, 0, 0.13], to: [0.5, 0, 0.02] },
-  front: { at: [1.05, 0.42, 0.1], to: [0, 0, 0] },
-  side: { at: [0.02, 1.35, 0.1], to: [0, 0, 0.01] },
-  wing: { at: [-0.32, 0.11, 0.1], to: [0.12, 0.5, 0.0] },
-  above: { at: [-0.12, 0, 1.9], to: [0.02, 0, 0] },
-  orbit: { at: [-0.9, 0.9, 0.4], to: [0, 0, 0] },
-};
-type Triple = [number, number, number];
+export type Camera = 'flat' | 'inside' | 'outside' | 'film' | 'free' | Still;
+
 type Point = InstanceType<typeof Cartesian3>;
 type Frame = InstanceType<typeof Matrix4>;
 
@@ -62,11 +51,27 @@ export class Craft {
   private open: Model | undefined;
   private gone = false;
   private readonly skin: CustomShader;
-  private readonly lights: BillboardCollection;
-  private readonly lamps: { lamp: Lamp; light: Billboard }[];
+  private readonly lamps: Lamp[];
   private readonly length: number;
   private at: Triple | undefined;
   private to: Triple = [0, 0, 0];
+  /** Angle of view, in degrees. The world sets it on its camera. */
+  lens = 30;
+  /** Direction to the sun, and height of the ground below. Set by the world. */
+  readonly toSun = new Cartesian3(0, 0, 1);
+  ground = 0;
+  /** Height above the ground, in meters. Low down the landing gear is out. */
+  low = 1e4;
+  /** From its wheels to the middle of the model. */
+  readonly stands: number;
+  private gear: Model | undefined;
+  private small: Model | undefined;
+  /** 1 when it is down, 0 when it is stowed. */
+  private out = -1;
+  private sunSide = 0;
+  private began: number | undefined;
+  private cut = 0;
+  private readonly engine: Triple | undefined;
   /** What the user turned the camera by, in degrees, and how much closer they came. */
   private turned = { around: 0, over: 0, far: 1 };
   private readonly frame = new Matrix4();
@@ -79,18 +84,56 @@ export class Craft {
     this.length = lengthOf(flight.aircraft);
     const spots = spotsOf(modelOf(flight.aircraft));
     this.skin = skinShader(spots);
-    this.lights = scene.primitives.add(new BillboardCollection({ blendOption: BlendOption.TRANSLUCENT }));
-    this.lamps = lampsOf(spots).map((lamp) => ({
-      lamp,
-      light: this.lights.add({ position: Cartesian3.ZERO, image: glow(), color: Color.fromCssColorString(lamp.color), sizeInMeters: true, width: lamp.size, height: lamp.size }),
-    }));
+    this.stands = standsOn(modelOf(flight.aircraft));
+    this.lamps = lampsOf(spots);
+    const [lip = 0, y = 0, z = 0, , end = 0] = spots.engines.toSorted((a, b) => Math.abs(b[2] ?? 0) - Math.abs(a[2] ?? 0))[0] ?? [];
+    const [sx = 0, sy = 0] = spots.shift;
+    // The model has its height second and its right side third.
+    if (spots.engines.length) this.engine = [((lip + end) / 2 || lip) + sx, Math.abs(z), y + sy].map((v) => v / this.length) as Triple;
     const fail = (error: unknown) => {
       console.error(error);
       problem("The aircraft couldn't be shown.");
     };
     this.load(flight, false).then((model) => (this.model = model), fail);
     this.load(flight, true).then((model) => (this.open = model), fail);
+    const name = modelOf(flight.aircraft);
+    this.loadBuilt(gearModel(name)).then((model) => (this.gear = model), console.error);
+    this.loadBuilt(fittings(name)).then((model) => (this.small = model), console.error);
   }
+
+  /** Shapes that were built by code. */
+  private async loadBuilt(made: Uint8Array<ArrayBuffer> | undefined): Promise<Model | undefined> {
+    if (!made) return undefined;
+    const address = URL.createObjectURL(new Blob([made]));
+    const model = await Model.fromGltfAsync({
+      url: address,
+      upAxis: Axis.Y,
+      forwardAxis: Axis.X,
+      environmentMapOptions: { brightness: 2.7, saturation: 0.55, atmosphereScatteringIntensity: 3, groundAlbedo: 0.35 },
+    });
+    model.readyEvent.addEventListener(() => URL.revokeObjectURL(address));
+    model.show = false;
+    model.lightColor = new Cartesian3(3.15, 3.02, 2.8);
+    if (this.gone) {
+      model.destroy();
+      return undefined;
+    }
+    return this.scene.primitives.add(model) as Model;
+  }
+
+  /** Down until shortly after take-off, and again from about 600 meters before landing. It takes ten seconds. */
+  private moveGear(shown: boolean, rising: boolean, seconds: number) {
+    const goal = this.low < (rising ? 60 : 620) ? 1 : 0;
+    this.out = this.out < 0 ? goal : Math.max(0, Math.min(1, this.out + (Math.sign(goal - this.out) * seconds) / 10));
+    const { gear } = this;
+    if (!gear) return;
+    gear.show = shown && this.out > 0.02;
+    if (!gear.show) return;
+    const up = Matrix4.fromTranslation(new Cartesian3(0, 0, (1 - this.out) * 3.4));
+    gear.modelMatrix = Matrix4.multiply(this.frame, up, new Matrix4());
+  }
+  /** Whether the flight is on its way up. Set by the world. */
+  rising = true;
 
   private async load({ aircraft, airline }: Flight, open: boolean): Promise<Model | undefined> {
     const address = URL.createObjectURL(new Blob([await paintedModel(aircraft, airline, open)]));
@@ -101,7 +144,7 @@ export class Craft {
       incrementallyLoadTextures: false,
       customShader: this.skin,
       // Light from the sky and the ground. As it comes it is too dim and too blue for the side in the shade.
-      environmentMapOptions: { brightness: 1.9, saturation: 0.6, atmosphereScatteringIntensity: 3, groundAlbedo: 0.35 },
+      environmentMapOptions: { brightness: 2.7, saturation: 0.55, atmosphereScatteringIntensity: 3, groundAlbedo: 0.35 },
     });
     model.readyEvent.addEventListener(() => URL.revokeObjectURL(address));
     if (this.gone) {
@@ -110,8 +153,14 @@ export class Craft {
     }
     model.show = false;
     // The landscape is lit by photographs. The aircraft needs more light to match them.
-    model.lightColor = new Cartesian3(3.6, 3.45, 3.2);
+    model.lightColor = new Cartesian3(3.15, 3.02, 2.8);
     return this.scene.primitives.add(model) as Model;
+  }
+
+  /** The outer engine on that side, or where a propeller would be. */
+  private engineOn(side: number): Triple {
+    const [x, y, z] = this.engine ?? [0.08, 0.15, 0.06];
+    return [x, y * side, z];
   }
 
   turnBy(dx: number, dy: number) {
@@ -120,7 +169,7 @@ export class Craft {
   }
 
   zoomBy(share: number) {
-    this.turned.far = Math.max(0.35, Math.min(8, this.turned.far * share));
+    this.turned.far = Math.max(0.3, Math.min(8, this.turned.far * share));
   }
 
   /** How dark it is outside, from 0 to 1, for the windows and the lamps. */
@@ -133,6 +182,8 @@ export class Craft {
   /** Back to how a camera is meant to be, when another one is chosen. */
   reset() {
     this.turned = { around: 0, over: 0, far: 1 };
+    this.began = undefined;
+    this.sunSide = 0;
   }
 
   /** Puts the aircraft where it is, and the eye where the camera is. */
@@ -154,29 +205,55 @@ export class Craft {
       model.show = camera !== 'outside' && camera !== 'inside';
       model.minimumPixelSize = camera === 'flat' ? 120 : 0;
     }
+    if (this.small) {
+      this.small.modelMatrix = frame;
+      this.small.show = camera !== 'outside' && camera !== 'inside' && camera !== 'flat';
+    }
     if (this.open) {
       this.open.modelMatrix = frame;
       this.open.show = camera === 'inside';
     }
+    this.moveGear(camera !== 'outside' && camera !== 'inside' && camera !== 'flat', this.rising, seconds);
     this.skin.setUniform('u_spin', (performance.now() / 1000) * -5);
     const t = performance.now() / 1000;
-    this.lights.modelMatrix = frame;
-    this.lights.show = camera !== 'flat' && (model?.show === true || camera === 'inside');
-    for (const { lamp, light } of this.lamps) {
-      const [x, y, z] = lamp.at;
-      // From the file, where up is the second axis, to Cesium, where it is the third.
-      light.position = new Cartesian3(x, -z, y);
-      light.show = lamp.lit(t) > 0;
-      const size = lamp.size * (0.75 + 0.9 * this.dark);
-      light.width = light.height = size;
-    }
+    const strobe = this.lamps[3]?.lit(t) ?? 0;
+    const beacon = this.lamps[5]?.lit(t) ?? 0;
+    this.skin.setUniform('u_lit', new Cartesian4(1, strobe, beacon, 0.55 + 0.45 * this.dark));
     if (camera === 'flat' || camera === 'outside' || camera === 'free' || camera === 'inside') {
       this.at = undefined;
       return;
     }
 
-    const goal = this.withTurn(PLACES[camera]);
-    if (!this.at) [this.at, this.to] = [goal.at, goal.to];
+    const now = performance.now() / 1000;
+    const steady = this.steady(pose, here);
+    // From the side that the sun is on, as any photographer would.
+    const sun = Matrix4.getColumn(steady, 1, new Cartesian4());
+    const lit = sun.x * this.toSun.x + sun.y * this.toSun.y + sun.z * this.toSun.z;
+    // Not back and forth when the sun is right ahead or behind.
+    if (this.sunSide === 0 || lit * this.sunSide < -0.3) this.sunSide = lit < 0 ? -1 : 1;
+    let shot: Shot = camera === 'film' ? (FILM[0] as Shot) : SHOTS[camera];
+    let moved = 0;
+    if (camera === 'film') {
+      this.began ??= now;
+      const index = Math.floor((now - this.began) / CUT) % FILM.length;
+      if (index !== this.cut) this.at = undefined;
+      this.cut = index;
+      shot = FILM[index] as Shot;
+      moved = ((now - this.began) % CUT) - CUT / 2;
+    } else this.began = undefined;
+    const side = this.sunSide;
+    const mirror = ([x, y, z]: Triple): Triple => [x, y * side, z];
+    const drift = shot.drift ?? [0, 0, 0];
+    let at = mirror(shot.at.map((value, i) => value + ((drift[i] as number) * moved) / 10) as Triple);
+    let to = mirror(shot.to);
+    if (shot.engine) {
+      const center = this.engineOn(side);
+      to = center;
+      at = [center[0] + (at[0] as number), center[1] + (at[1] as number), center[2] + (at[2] as number)];
+    }
+    if (camera === 'orbit') at = fromPolar({ ...polar(at), around: polar(at).around + now * 0.05 });
+    const goal = this.withTurn({ at, to });
+    if (!this.at) [this.at, this.to, this.lens] = [goal.at, goal.to, shot.lens];
     // Around the aircraft rather than through it: direction and distance move separately.
     const speed = seconds > 0 ? 2.6 : 1e9;
     const [a, b] = [polar(this.at), polar(goal.at)];
@@ -187,10 +264,20 @@ export class Craft {
       far: ease(a.far, b.far, seconds, speed),
     });
     this.to = this.to.map((value, i) => ease(value, goal.to[i] as number, seconds, speed)) as Triple;
+    this.lens = ease(this.lens, shot.lens, seconds, speed);
 
     const point = (place: Triple) =>
-      Matrix4.multiplyByPoint(this.steady(pose, here), Cartesian3.multiplyByScalar(new Cartesian3(...place), this.length, new Cartesian3()), new Cartesian3());
-    const [eye, target] = [point(this.at), point(this.to)];
+      Matrix4.multiplyByPoint(steady, Cartesian3.multiplyByScalar(new Cartesian3(...place), this.length, new Cartesian3()), new Cartesian3());
+    // Held by hand, in another aircraft: it is never quite still.
+    const sway = (rate: number, late: number) => Math.sin(now * rate + late) + 0.5 * Math.sin(now * rate * 2.3 + late * 2);
+    const shake = this.lens * 0.00009 * Math.hypot(...this.at);
+    const [eye, target] = [
+      point([this.at[0] + sway(0.21, 0) * 0.006, this.at[1] + sway(0.17, 2) * 0.006, this.at[2] + sway(0.26, 4) * 0.006]),
+      point([this.to[0] + sway(0.7, 1) * shake, this.to[1], this.to[2] + sway(0.9, 3) * shake]),
+    ];
+    // Never under the ground.
+    const level = Cartographic.fromCartesian(eye);
+    if (level.height < this.ground + 2.2) Cartesian3.fromRadians(level.longitude, level.latitude, this.ground + 2.2, undefined, eye);
     const direction = Cartesian3.normalize(Cartesian3.subtract(target, eye, new Cartesian3()), new Cartesian3());
     const sky = Cartesian3.normalize(here, new Cartesian3());
     const right = Cartesian3.cross(direction, sky, new Cartesian3());
@@ -243,8 +330,14 @@ export class Craft {
 
   destroy() {
     this.gone = true;
-    for (const model of [this.model, this.open]) if (model) this.scene.primitives.remove(model);
-    this.scene.primitives.remove(this.lights);
+    const { scene } = this;
+    for (const model of [this.model, this.open, this.gear, this.small]) {
+      if (!model) continue;
+      // Its reflections are worked out over several frames. Taken away in the middle of that, Cesium would stop.
+      model.show = false;
+      model.environmentMapManager.enabled = false;
+      setTimeout(() => !scene.isDestroyed() && scene.primitives.remove(model), 1500);
+    }
   }
 }
 
@@ -258,23 +351,10 @@ const fromPolar = ({ around, over, far }: { around: number; over: number; far: n
   Math.sin(over) * far,
 ];
 
-let drawn: HTMLCanvasElement | undefined;
-/** A soft point of light. */
-function glow(): HTMLCanvasElement {
-  if (drawn) return drawn;
-  drawn = document.createElement('canvas');
-  drawn.width = drawn.height = 64;
-  const pen = drawn.getContext('2d') as CanvasRenderingContext2D;
-  const fade = pen.createRadialGradient(32, 32, 0, 32, 32, 32);
-  for (const [at, strength] of [[0, 1], [0.1, 0.9], [0.22, 0.32], [0.5, 0.08], [1, 0]] as const) fade.addColorStop(at, `rgb(255 255 255 / ${strength})`);
-  pen.fillStyle = fade;
-  pen.fillRect(0, 0, 64, 64);
-  return drawn;
-}
-
 /** The surfaces of aircraft/skin.ts, for Cesium. */
 function skinShader(spots: ReturnType<typeof spotsOf>): CustomShader {
   const four = (value: readonly [number, number, number, number]) => ({ type: UniformType.VEC4, value: new Cartesian4(...value) });
+  const three = ([x = 0, y = 0, z = 0]: number[]) => ({ type: UniformType.VEC3, value: new Cartesian3(x, y, z) });
   return new CustomShader({
     lightingModel: LightingModel.PBR,
     uniforms: {
@@ -283,6 +363,11 @@ function skinShader(spots: ReturnType<typeof spotsOf>): CustomShader {
       u_engine2: four(engineOf(spots, 2)),
       u_engine3: four(engineOf(spots, 3)),
       u_body: four(bodyOf(spots)),
+      u_tip: three(spots.tip),
+      u_tail: three(spots.tail),
+      u_top: three([(spots.nose + (spots.tail[0] ?? 0)) / 2 + 2, spots.top, 0]),
+      u_belly: three([(spots.nose + (spots.tail[0] ?? 0)) / 2 + 2, spots.belly, 0]),
+      u_lit: { type: UniformType.VEC4, value: new Cartesian4(1, 0, 0, 0.5) },
       u_spin: { type: UniformType.FLOAT, value: 0 },
       u_night: { type: UniformType.FLOAT, value: 0 },
     },
@@ -300,8 +385,27 @@ function skinShader(spots: ReturnType<typeof spotsOf>): CustomShader {
       material.specular = mix(vec3(0.05), s.color, s.metal);
       material.roughness = s.rough;
       material.occlusion = s.open;
-      material.emissive = s.glow;
-      material.normalEC = normalize(czm_normal * s.normal);
+      vec3 p = fsInput.attributes.positionMC;
+      float far = length(fsInput.attributes.positionEC);
+      vec3 tip = vec3(u_tip.xy, p.z < 0.0 ? -u_tip.z : u_tip.z);
+      vec3 side = p.z < 0.0 ? vec3(1.0, 0.08, 0.04) : vec3(0.05, 1.0, 0.28);
+      vec3 lamps = skinLamp(p, tip, side, u_lit.x, far) + skinLamp(p, tip, vec3(0.9, 0.95, 1.0), u_lit.y * 2.5, far * 1.8)
+        + skinLamp(p, u_tail, vec3(1.0), u_lit.x, far) + (skinLamp(p, u_top, vec3(1.0, 0.05, 0.02), u_lit.z, far * 1.4) + skinLamp(p, u_belly, vec3(1.0, 0.05, 0.02), u_lit.z, far * 1.4));
+      material.emissive = s.glow + lamps * u_lit.w;
+      // Lacquer mirrors the sky where it is seen at a flat angle. That bright edge sets a real aircraft off the sky.
+      vec3 facing = normalize(czm_normal * s.normal) * (gl_FrontFacing ? 1.0 : -1.0);
+      float edge = pow(1.0 - clamp(dot(facing, -normalize(fsInput.attributes.positionEC)), 0.0, 1.0), 5.0);
+      float up = 0.5 + 0.5 * dot(facing, czm_viewRotation * normalize(czm_viewerPositionWC));
+      material.emissive += mix(vec3(0.16, 0.19, 0.20), vec3(0.42, 0.56, 0.74), up) * edge * 0.42 * s.open * (1.0 - s.rough) * (1.0 - 0.95 * u_night);
+      // Light that comes back up from ground and clouds, which a photograph from below always shows.
+      material.emissive += s.color * (1.0 - s.metal) * vec3(0.15, 0.16, 0.16) * smoothstep(0.42, 0.0, up) * s.open * (1.0 - 0.95 * u_night);
+      if (kind == 0 && !gl_FrontFacing) {
+        // Hairlines between triangles show the far wall from inside. It has the same colors, but no light.
+        material.emissive = material.diffuse * 0.6 * (1.0 - 0.95 * u_night);
+        material.diffuse *= 0.0;
+        material.specular *= 0.0;
+      }
+      material.normalEC = normalize(czm_normal * s.normal) * (gl_FrontFacing ? 1.0 : -1.0);
     }`,
   });
 }

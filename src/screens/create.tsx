@@ -1,10 +1,11 @@
 import { ArrowLeftRight, Dices, Ticket } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AirportField, toPlace } from '../components/airport-field';
-import { Segmented, Setting, Switch } from '../components/controls';
+import { Segmented, Setting, Slider, Switch } from '../components/controls';
 import { aircraftNamed, fullName } from '../data/aircraft';
 import { AIRLINES } from '../data/airlines';
-import { loadAirports } from '../data/airports';
+import { type Airport, loadAirports } from '../data/airports';
+import { departuresFor } from '../flight/departures';
 import {
   airlineOf,
   cabinName,
@@ -23,7 +24,8 @@ import { realSeconds } from '../flight/route';
 import { Glass } from '../glass/glass';
 import type { SeatWish } from '../ipc';
 import { change as saveFavorites, open, setDraft, useDraft, usePreferences, useSession } from '../lib/state';
-import { duration, planSeconds } from '../lib/time';
+import { duration, planSeconds, timeOfDay } from '../lib/time';
+import { useNow } from '../lib/use-now';
 import { Boarding } from './boarding';
 import { SoundChoice } from '../sound/sound-choice';
 import { PlanPicker } from './plan-picker';
@@ -99,6 +101,58 @@ function Favorites({ draft, onChoose }: { draft: Draft; onChoose: (changes: Part
         </button>
       )}
     </div>
+  );
+}
+
+const LENGTHS = [45, 60, 90, 120, 180, 240, 360, 480];
+const inWords = (minutes: number) => (minutes % 60 ? (minutes > 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60}` : `${minutes} min`) : `${minutes / 60} h`);
+
+/** The other way around: how long there is, and then where that leads. */
+function ByTime({ draft, onChoose }: { draft: Draft; onChoose: (changes: Partial<Draft>) => void }) {
+  const [minutes, setMinutes] = useState(90);
+  const [airports, setAirports] = useState<Airport[]>([]);
+  const now = useNow();
+  useEffect(() => void loadAirports().then(setAirports), []);
+  const { from, airline } = draft;
+  const found = useMemo(() => (from ? departuresFor(airports, from, minutes * 60, airlineOf(airline)) : []), [airports, from, airline, minutes]);
+  return (
+    <section className="group by-time">
+      <h2>How long do you need?</h2>
+      <div className="by-time-choice">
+        <strong>{inWords(minutes)}</strong>
+        <span>
+          Back on the ground about <b>{timeOfDay(now + minutes * 60_000)}</b>
+        </span>
+      </div>
+      <Slider label="Length of the flight" value={minutes} min={40} max={600} step={5} unit=" min" onChange={setMinutes} />
+      <div className="by-time-quick">
+        {LENGTHS.map((one) => (
+          <button key={one} type="button" className="button quiet" aria-pressed={one === minutes} onClick={() => setMinutes(one)}>
+            {inWords(one)}
+          </button>
+        ))}
+      </div>
+      <ul className="by-time-list" aria-label="Flights that take about this long">
+        {found.map(({ airport, aircraft, secs }) => (
+          <li key={airport.code}>
+            <button type="button" onClick={() => onChoose({ to: toPlace(airport), aircraft, realTime: true })}>
+              <span>
+                <b>{airport.city}</b>
+                <small>
+                  {airport.country} · {airport.code}
+                </small>
+              </span>
+              <span>
+                <b>{duration(secs)}</b>
+                <small>lands {timeOfDay(now + secs * 1000)}</small>
+              </span>
+            </button>
+          </li>
+        ))}
+        {airports.length > 0 && found.length === 0 && <li className="hint">No large airport is that far from {from?.city} for this airline's fleet. Try another length.</li>}
+      </ul>
+      <p className="hint">Or type a destination above.</p>
+    </section>
   );
 }
 
@@ -188,6 +242,8 @@ function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
               </>
             )}
           </p>
+
+          {draft.from && !draft.to && <ByTime draft={draft} onChoose={change} />}
 
           <section className="group">
             {!draft.mystery && draft.from && (

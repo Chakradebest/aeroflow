@@ -7,7 +7,7 @@
 import SPOTS from './spots.json';
 
 export interface Spots {
-  /** Opening, height, sideways, radius of the fan, and where the fan stands. */
+  /** Opening, height, sideways, radius of the fan, where the cowl ends, 1 if a pipe comes out of it, and 1 if it has a fan. */
   engines: number[][];
   /** Of the right wing. The left one mirrors it. */
   tip: number[];
@@ -46,6 +46,13 @@ export const SKIN = /* glsl */ `
     return (1.0 - smoothstep(wide, wide + pixel * 1.4, far)) * (1.0 - smoothstep(wide * 3.0, wide * 14.0, pixel));
   }
 
+  /** Light of a lamp on the surface around it. 'far' is the distance of the eye: from afar it has to be larger to be seen. */
+  vec3 skinLamp(vec3 p, vec3 at, vec3 color, float lit, float far) {
+    float size = 0.13 + far * 0.0010;
+    float d = length(p - at) / size;
+    return color * lit * (exp(-d * d) * 3.5 + exp(-d * 0.9) * 0.35);
+  }
+
   struct Skin { vec3 color; vec3 normal; float rough; float metal; float open; vec3 glow; };
 
   /** Distance from the axis of the nearest engine in xy, how far behind its opening in z, its radius in w. */
@@ -71,6 +78,12 @@ export const SKIN = /* glsl */ `
     bool nacelle = kind != 0 && axis < r * 1.75 && engine.z > -0.4 && engine.z < r * 6.5;
     float bright = dot(paint, vec3(0.3, 0.6, 0.1));
 
+    if (kind == 2 && engine.z > r * 1.7) {
+      // The hot end: a plug and a pipe of dark titanium.
+      s.color = mix(vec3(0.30, 0.27, 0.25), vec3(0.17, 0.15, 0.14), skinNoise(p.xy * 3.0));
+      s.metal = 0.9; s.rough = 0.45;
+      return s;
+    }
     if (kind == 2) {
       // Blades of titanium, swept, around a spinner with its white spiral.
       float turn = atan(engine.x, engine.y);
@@ -92,7 +105,9 @@ export const SKIN = /* glsl */ `
       return s;
     }
     if (kind == 3) {
-      s.color = vec3(0.012, 0.016, 0.022); s.rough = 0.05; s.metal = 0.0;
+      // Behind some windows the blind is half down, and no two look quite alike.
+      float behind = skinHash(floor(vec2(p.x / 0.52, sign(p.z) * 3.0)));
+      s.color = mix(vec3(0.010, 0.014, 0.020), vec3(0.10, 0.10, 0.105), step(0.72, behind) * 0.8 + behind * 0.12); s.rough = 0.05; s.metal = 0.0;
       s.glow = vec3(1.0, 0.72, 0.42) * 0.02 * night;
       return s;
     }
@@ -122,14 +137,14 @@ export const SKIN = /* glsl */ `
       vec2 grid = abs(n.y) > 0.5 ? vec2(p.x + abs(p.z) * 0.52, p.z) : vec2(p.x + p.y * 0.8, p.y);
       joint = max(skinJoint(grid.x, 1.9, 0.007), skinJoint(grid.y, 2.6, 0.007));
     } else joint = max(skinJoint(engine.z - r * 1.35, r * 2.2, 0.010), 0.0);
-    s.color *= 1.0 - 0.42 * joint;
+    s.color *= 1.0 - 0.28 * joint;
     s.rough += 0.25 * joint;
 
     // Air drags dirt and oil backwards.
     float streak = skinNoise(vec2(p.x * 0.22, (kind == 0 ? round_ : p.z) * 5.5)) * skinNoise(vec2(p.x * 0.9, p.z * 1.3 + p.y * 2.0));
-    float low = kind == 0 ? smoothstep(0.15, 0.95, -n.y) : 0.35;
-    s.color *= 1.0 - streak * (0.10 + 0.34 * low);
-    s.rough += (streak - 0.2) * 0.22 + (skinNoise(sheet * 0.9) - 0.5) * 0.07;
+    float low = kind == 0 ? smoothstep(0.15, 0.95, -n.y) : 0.1;
+    s.color *= 1.0 - streak * (0.04 + 0.15 * low);
+    s.rough += (streak - 0.2) * 0.10 + (skinNoise(sheet * 0.9) - 0.5) * 0.07;
 
     if (kind == 1) {
       s.rough += 0.06;
@@ -139,9 +154,13 @@ export const SKIN = /* glsl */ `
         float lip = 1.0 - smoothstep(r * 0.20, r * 0.24, engine.z);
         s.color = mix(s.color, vec3(0.88, 0.89, 0.91), lip);
         s.metal = mix(s.metal, 1.0, lip); s.rough = mix(s.rough, 0.13, lip);
-        if (inside < -0.2 && engine.z > r * 0.22 && axis < r * 1.2 && engine.z < r * 2.5) {
+        if (inside < -0.2 && engine.z > r * 0.22 && axis < r * 1.2 && engine.z < r * 1.1) {
           s.color = vec3(0.20, 0.21, 0.22) * (0.8 + 0.2 * skinNoise(p.xy * 40.0)); s.rough = 0.65; s.metal = 0.2; s.open = 0.45;
         }
+        // The open model of the 777 has stains here. Paint is never a dark gray without any color.
+        float strong = max(max(paint.r, paint.g), paint.b) - min(min(paint.r, paint.g), paint.b);
+        float stain = max(step(0.0, inside), step(r * 1.1, engine.z)) * (1.0 - smoothstep(0.42, 0.60, bright)) * (1.0 - smoothstep(0.02, 0.05, strong)) * (1.0 - lip) * (1.0 - smoothstep(r * 3.0, r * 3.3, engine.z));
+        s.color = mix(s.color, vec3(0.80, 0.81, 0.82), stain);
         // Hot parts at the back.
         float hot = smoothstep(r * 3.3, r * 3.6, engine.z) * (1.0 - smoothstep(r * 0.72, r * 0.86, axis));
         s.color = mix(s.color, mix(vec3(0.36, 0.33, 0.31), vec3(0.20, 0.17, 0.16), skinNoise(p.xy * 3.0)), hot);
@@ -180,9 +199,10 @@ const always = () => 1;
 const flash = (every: number, long: number, late = 0) => (t: number) => ((t + late) % every < long ? 1 : 0);
 
 /** Red on the left, green on the right and white behind, as the rules ask, and what flashes. */
-export function lampsOf({ tip, tail, top, belly, shift }: Spots): Lamp[] {
+export function lampsOf({ tip, tail, nose, top, belly, shift }: Spots): Lamp[] {
   const [x = 0, y = 0, z = 0] = tip;
   const double = (t: number) => Math.max(flash(1.4, 0.06)(t), flash(1.4, 0.06, -0.16)(t + 1.4));
+  const middle = (nose + (tail[0] ?? 0)) / 2 + 2;
   const [sx = 0, sy = 0, sz = 0] = shift;
   const lamps: Lamp[] = [
     { at: [x + 0.5, y, -z], color: '#ff2a1c', size: 1.3, lit: always },
@@ -190,8 +210,8 @@ export function lampsOf({ tip, tail, top, belly, shift }: Spots): Lamp[] {
     { at: [(tail[0] ?? 0) - 0.05, tail[1] ?? 0, 0], color: '#ffffff', size: 1.1, lit: always },
     { at: [x + 0.2, y, -z], color: '#eaf3ff', size: 4.5, lit: double },
     { at: [x + 0.2, y, z], color: '#eaf3ff', size: 4.5, lit: double },
-    { at: [2, top + 0.15, 0], color: '#ff2415', size: 2.4, lit: flash(1.1, 0.13, 0.5) },
-    { at: [2, belly - 0.15, 0], color: '#ff2415', size: 2.4, lit: flash(1.1, 0.13, 0.5) },
+    { at: [middle, top + 0.15, 0], color: '#ff2415', size: 2.4, lit: flash(1.1, 0.13, 0.5) },
+    { at: [middle, belly - 0.15, 0], color: '#ff2415', size: 2.4, lit: flash(1.1, 0.13, 0.5) },
   ];
   return lamps.map((lamp) => ({ ...lamp, at: [lamp.at[0] + sx, lamp.at[1] + sy, lamp.at[2] + sz] }));
 }

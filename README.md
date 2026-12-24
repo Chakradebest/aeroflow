@@ -10,7 +10,7 @@ off, and work while the real Earth passes your window.
 | | |
 |---|---|
 | ![Home, with the Earth as it is lit right now](docs/images/home.webp) | ![The flat map, straight above the aircraft](docs/images/flat.webp) |
-| ![A Boeing 787-9 above the Alps](docs/images/outside.webp) | ![The captain's seat of an Airbus A380](docs/images/cockpit.webp) |
+| ![An Airbus A350-1000 on its way into Nice](docs/images/outside.webp) | ![The captain's seat of an Airbus A380](docs/images/cockpit.webp) |
 | ![First Class suites on the upper deck of an A380](docs/images/first-class.webp) | ![Real aircraft over Europe on the live radar](docs/images/radar.webp) |
 
 ## What it does
@@ -21,10 +21,11 @@ while the window is minimized, frozen or closed to the tray, and recovers after 
 **Flights.** 4,009 real airports, 13 airlines with the aircraft they really fly, a boarding pass, and a choice
 between your own session length and the time the real flight takes.
 
-**The outside.** Real terrain, 3D buildings and aerial photos below you, seen by nine cameras, or a flat map from
+**The outside.** Real terrain, 3D buildings and aerial photos below you, seen by a dozen cameras, or a flat map from
 straight above. In five colors, from vivid to mono.
 
-**The aircraft.** 34 types in the colors of 13 airlines, checked against the makers' own drawings.
+**The aircraft.** 34 types in the colors of 13 airlines, checked against the makers' own drawings. They take off and
+land on real runways, with their gear down and their nose where it belongs, between clouds that cast shadows.
 
 **The inside.** 97 cabins with seat maps. Every seat has its own view, with the wing where it belongs. Walk
 through the cabin, or take the captain's seat in one of 14 real flight decks.
@@ -86,7 +87,8 @@ names in the sidebar, `F11` is full screen. In the cabin: arrow keys or `W A S D
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). What was checked,
+Read [CONTRIBUTING.md](CONTRIBUTING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and
+[docs/DEVELOPING.md](docs/DEVELOPING.md), which also says how to work without filling your disk. What was checked,
 and what wasn't, is in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## License

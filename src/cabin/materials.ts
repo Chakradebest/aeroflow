@@ -43,7 +43,9 @@ function lit(material: MeshStandardMaterial, light: Light): MeshStandardMaterial
         vec3 worked = layers.r * lampLight + layers.g * dayLight + layers.b * moodLight;
         // This is all the diffuse light there is, so it replaces what Three.js estimated. Mirrored light
         // is dimmer where little light arrives.
-        irradiance = PI * worked;
+        // A camera sees corners darker than eyes do.
+        float much = dot(worked, vec3(0.3, 0.6, 0.1));
+        irradiance = PI * worked * mix(0.84, 1.05, smoothstep(0.0, 0.6, much));
         #if defined( USE_ENVMAP )
           radiance *= clamp(dot(worked, vec3(0.6)) * 2.2, 0.02, 1.0);
         #endif`);
@@ -132,9 +134,10 @@ export function materialsFor(colors: Colors, light: Light, screens: Record<strin
       case 'floor': return covered(colors.floor, 1, 'carpet', 2.2);
       case 'wood': return covered(colors.wood, 0.32, 'wood', 0.12);
       case 'belt': return covered('#23262b', 0.8, 'cloth', 1);
-      case 'wall': return plain('#e6e5e1', 0.55);
-      case 'bin': return plain('#eceae6', 0.34);
-      case 'roof': return plain('#efeeea', 0.62);
+      // Panels of plastic have a fine grain, and are never quite white.
+      case 'wall': return covered('#d9d6cf', 0.6, 'leather', 0.22);
+      case 'bin': return covered('#dfdcd5', 0.42, 'leather', 0.1);
+      case 'roof': return covered('#dddad3', 0.68, 'leather', 0.16);
       case 'trim': return plain('#9b9fa3', 0.45);
       case 'hard': return plain('#a7a9ab', 0.42);
       case 'metal': return plain('#c5c8cc', 0.28, 1);

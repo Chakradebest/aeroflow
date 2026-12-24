@@ -1,3 +1,4 @@
+import { joined } from './jobs';
 import { describe, expect, test } from 'vitest';
 import { type Building, houseShape, type Mesh, meshOf } from './building-mesh';
 import { decode, sample } from './elevation';
@@ -124,4 +125,17 @@ describe('buildings', () => {
     expect(meshOf([{ rings: [box], from: 9, to: 3, ground: 0 }]).indices).toHaveLength(0);
     expect(meshOf([]).positions).toHaveLength(0);
   });
+});
+
+test('pieces of a runway are joined, but not those of its neighbor', () => {
+  const at = (lon: number, lat: number) => ({ lon, lat });
+  // Paris: two parallel runways, each cut by the edge of a tile.
+  const found = joined([
+    [at(2.525, 49.0247), at(2.549, 49.0258)],
+    [at(2.549, 49.0258), at(2.562, 49.0264)],
+    [at(2.513, 49.0206), at(2.549, 49.0223)],
+    [at(2.549, 49.0223), at(2.5622, 49.0229)],
+  ]);
+  expect(found).toHaveLength(2);
+  for (const [a, b] of found) expect(Math.abs(a.lat - b.lat)).toBeLessThan(0.003);
 });

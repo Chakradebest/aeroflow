@@ -26,6 +26,8 @@ import { silence, useMixer } from '../sound/use-flight-sound';
 import type { Camera } from '../world/craft';
 import type { Look, World } from '../world/world';
 import { WorldView } from '../world/world-view';
+import { lineAt } from '../flight/crew';
+import { wayOf } from '../flight/way';
 import { clock, clockSeconds, duration, elapsedMs, positionAt, timeOfDay } from '../lib/time';
 import { useNow } from '../lib/use-now';
 import { Comfort, comfort } from './cabin';
@@ -91,12 +93,16 @@ const VIEWS: { value: Where; label: string }[] = [
   { value: 'seat', label: 'My seat' },
   { value: 'walk', label: 'Walk in the cabin' },
   { value: 'cockpit', label: 'Cockpit' },
+  { value: 'film', label: 'Film' },
   { value: 'follow', label: 'Follow' },
-  { value: 'rear', label: 'From behind' },
-  { value: 'front', label: 'From the front' },
+  { value: 'front', label: 'Front quarter' },
+  { value: 'rear', label: 'Rear quarter' },
   { value: 'side', label: 'From the side' },
+  { value: 'engine', label: 'Engine' },
   { value: 'wing', label: 'Over the wing' },
   { value: 'above', label: 'From above' },
+  { value: 'below', label: 'From below' },
+  { value: 'wide', label: 'Wide landscape' },
   { value: 'orbit', label: 'Around the aircraft' },
   { value: 'outside', label: 'Straight ahead' },
   { value: 'free', label: 'Free camera' },
@@ -242,6 +248,7 @@ function InFlight({ session }: { session: Session }) {
               : `Lands at ${timeOfDay(landing)}`}
         </p>
       </Glass>
+      {session.flight && <Crew session={session} elapsed={elapsed} now={now} />}
       {session.phases.length > 1 && position && (
         <ol className="phases" aria-label="Blocks of this flight">
           {session.phases.map((block, index) => (
@@ -309,7 +316,7 @@ function InFlight({ session }: { session: Session }) {
         </Toolbar>
       )}
       {session.flight && session.totalSecs !== null && (
-        <FlightCard flight={session.flight} share={elapsed / 1000 / session.totalSecs} />
+        <FlightCard flight={session.flight} share={wayOf(session, now)} />
       )}
       {asking === 'end' && (
         <Confirm
@@ -348,6 +355,51 @@ function InFlight({ session }: { session: Session }) {
         />
       )}
     </div>
+  );
+}
+
+let stowed = 0;
+/** The crew's words, and at first a card with what makes a good flight. */
+function Crew({ session, elapsed, now }: { session: Session; elapsed: number; now: number }) {
+  const { crew } = usePreferences();
+  const [, refresh] = useState(0);
+  const line = crew ? lineAt(session, now) : undefined;
+  const card = crew && elapsed < 45_000 && stowed !== session.startedAt;
+  return (
+    <>
+      <p className="crew" role="status" data-shown={line !== undefined}>
+        {line && (
+          <>
+            <small>Cabin crew</small>
+            {line.text}
+          </>
+        )}
+      </p>
+      {card && (
+        <aside className="safety-card" aria-label="For this flight">
+          <header>
+            <b>For this flight</b>
+            <span>{session.flight?.seatNumber}</span>
+          </header>
+          <ol>
+            <li>Silence your phone and put it out of sight.</li>
+            <li>Turn to your work. The flight runs by itself, also when this window is closed.</li>
+            <li>If the view distracts you, close the window shade.</li>
+            <li>You are done when you land. Until then, stay seated.</li>
+          </ol>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              stowed = session.startedAt;
+              refresh((n) => n + 1);
+            }}
+          >
+            Stow the card
+          </button>
+        </aside>
+      )}
+    </>
   );
 }
 

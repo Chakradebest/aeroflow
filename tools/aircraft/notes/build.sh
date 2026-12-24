@@ -1,0 +1,1 @@
+for t in "$@"; do "/c/Program Files/Blender Foundation/Blender 5.0/blender.exe" -b --factory-startup -P tools/aircraft/build.py -- $t > .aircraft-source/look/build.log 2>&1; grep -E "seen$|BUILT|Error|line [0-9]|EXCEPT" .aircraft-source/look/build.log | grep -vE "HIPEW|Deprec"; done

@@ -44,43 +44,113 @@ export interface Status {
   stage: Stage;
   position: Point;
   heading: number;
-  /** Simulated, in meters. */
+  /** Simulated, in meters above the airports. */
+  height: number;
+  /** The same, rounded for reading. */
   altitude: number;
   flownKm: number;
   leftKm: number;
 }
 
-/** Climbing and descending take about 200 km each, but at most a third of the way. */
-const SLOPE_KM = 200;
 const CRUISE_M = 11_000;
 /** Turboprops and very short flights stay lower. */
 const LOW_M = 6_000;
+/** A 3 degree path, as every instrument approach has: 52 m down for every kilometer. */
+const GLIDE = 52.4;
+
+export interface Profile {
+  km: number;
+  /** Highest level, in meters. */
+  top: number;
+  /** Where the wheels leave the ground and touch it again, in kilometers along the way. */
+  liftOff: number;
+  touchDown: number;
+  /** Kilometers from lift-off to the top. */
+  climb: number;
+  /** Steepness of the first climb, in degrees. */
+  firstClimb: number;
+}
+
+export function profileOf(aircraft: string, km: number): Profile {
+  const slow = /^ATR/.test(aircraft);
+  const top = slow || km < 300 ? LOW_M : CRUISE_M;
+  const climb = slow ? 110 : top === LOW_M ? 80 : 195;
+  // A runway each, but never more than a tenth of a tiny hop.
+  const roll = Math.min(slow ? 1.1 : 2.1, km / 10);
+  const landing = Math.min(slow ? 0.9 : 1.7, km / 10);
+  return { km, top, climb, liftOff: roll, touchDown: km - landing, firstClimb: (Math.atan((2 * top) / (climb * 1000)) * 180) / Math.PI };
+}
+
+/** The smaller of two heights, but round where they meet. */
+function lower(a: number, b: number, round: number): number {
+  const near = Math.max(round - Math.abs(a - b), 0) / round;
+  return Math.min(a, b) - near * near * round * 0.25;
+}
+
+/** Simulated height above the airports after `flown` kilometers, in meters. */
+export function heightAt({ top, climb, liftOff, touchDown }: Profile, flown: number): number {
+  const up = flown - liftOff;
+  const down = touchDown - flown;
+  if (up <= 0 || down <= 0) return 0;
+  // Steep at first and ever flatter, because thin air gives engines and wings less to work with.
+  const climbing = up >= climb ? top : top * (1 - (1 - up / climb) ** 2);
+  // The flare breaks the descent over the last few hundred meters.
+  const flare = 0.35;
+  const descending = down < flare ? (GLIDE * down * down) / (2 * flare) : GLIDE * (down - flare / 2);
+  // On a short hop the one begins before the other ends.
+  return Math.max(0, (climbing * (descending > top + 1200 ? top : lower(descending, top, 1200))) / top);
+}
+
+/**
+ * How far along the way an aircraft is after a share of the session. A session is mostly shorter than the real
+ * flight, but take-off and landing should still look like themselves: their first and last minute pass as
+ * they do in reality, and the time is made up in between.
+ */
+export function travelled(share: number, secs: number | null, km: number): number {
+  const progress = Math.max(0, Math.min(1, share));
+  if (!secs || km < 40) return progress;
+  const slow = Math.min(70, secs * 0.08);
+  const run = (t: number) => {
+    // 1.7 meters per second faster every second until 85, which is about when it lifts off.
+    const until = 85 / 1.7;
+    return t < until ? 0.85 * t * t : 0.85 * until * until + 85 * (t - until);
+  };
+  const [ends, speed] = [run(slow) / 1000, Math.min(85, slow * 1.7) / 1000];
+  const [t, middle] = [progress * secs, secs - 2 * slow];
+  if (2 * ends + middle * speed >= km) return progress;
+  if (t <= slow) return run(t) / 1000 / km;
+  if (t >= secs - slow) return 1 - run(secs - t) / 1000 / km;
+  const x = (t - slow) / middle;
+  const eased = x * x * x * (x * (x * 6 - 15) + 10);
+  return (ends + speed * (t - slow) + (km - 2 * ends - middle * speed) * eased) / km;
+}
 
 export function statusAt(flight: Pick<Flight, 'from' | 'to' | 'aircraft'>, share: number): Status {
   const { from, to } = flight;
   const total = distanceKm(from, to);
   const progress = Math.max(0, Math.min(1, share));
-  const slope = Math.min(SLOPE_KM / total, 1 / 3);
-  const top = flight.aircraft.startsWith('ATR') || total < 300 ? LOW_M : CRUISE_M;
-  const rise = Math.min(progress / slope, (1 - progress) / slope, 1);
-  const smooth = rise * rise * (3 - 2 * rise);
+  const profile = profileOf(flight.aircraft.replace(/^(Airbus|Boeing) /, ''), total);
+  const flown = total * progress;
+  const height = heightAt(profile, flown);
   const position = along(from, to, progress);
+  const rising = flown < total / 2;
   const stage: Stage =
-    progress < slope * 0.06
+    flown < Math.min(profile.liftOff + 8, total * 0.08)
       ? 'departure'
-      : progress < slope
-        ? 'climb'
-        : progress <= 1 - slope
+      : flown > Math.max(profile.touchDown - 12, total * 0.92)
+        ? 'arrival'
+        : height > profile.top * 0.985
           ? 'cruise'
-          : progress <= 1 - slope * 0.06
-            ? 'descent'
-            : 'arrival';
+          : rising
+            ? 'climb'
+            : 'descent';
   return {
     stage,
     position,
     heading: progress < 0.999 ? heading(position, to) : heading(along(from, to, 0.99), to),
-    altitude: Math.round((top * smooth) / 100) * 100,
-    flownKm: total * progress,
+    height,
+    altitude: Math.round(height / 100) * 100,
+    flownKm: flown,
     leftKm: total * (1 - progress),
   };
 }

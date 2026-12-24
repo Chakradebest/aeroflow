@@ -61,6 +61,37 @@ export function blockShape(shell: ShellName, { x0, x1, y0, y1 }: Block, top: num
   return made;
 }
 
+/**
+ * The lining of the fuselage above the ceiling. Where a high piece of ceiling meets a low one there is a step, and
+ * without this one could look through it into the sky.
+ */
+export function lining(shell: ShellName, front: number, back: number): BufferGeometry {
+  const { height } = SHELLS[shell];
+  const half: [number, number][] = [1.62, 1.8, 2, 2.2].filter((z) => z < height + 0.1).map((z) => [wallAt(shell, z) + 0.07, z]);
+  const [reach = 1] = half.at(-1) ?? [];
+  half.push([reach * 0.72, height + 0.22], [reach * 0.36, height + 0.32], [0, height + 0.35]);
+  const line = [...half, ...half.slice(0, -1).reverse().map(([y, z]): [number, number] => [-y, z])];
+  const points: number[] = [];
+  const faces: number[] = [];
+  for (const x of [front + 0.1, back - 0.1]) for (const [y, z] of line) points.push(x, z, -y);
+  const count = line.length;
+  // Seen from below.
+  for (let i = 0; i < count - 1; i++) faces.push(i, i + 1, i + count, i + 1, i + 1 + count, i + count);
+  const made = new BufferGeometry();
+  made.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
+  made.setAttribute('baked', new BufferAttribute(new Float32Array(Array.from({ length: points.length / 3 }, () => [0.6, 0.13, 0.58]).flat()), 3));
+  made.setAttribute('uv', new BufferAttribute(new Float32Array((points.length / 3) * 2), 2));
+  made.setIndex(faces);
+  made.computeVertexNormals();
+  // The middle of it has to look down.
+  const middle = Math.floor(count / 2);
+  if (made.getAttribute('normal').getY(middle) > 0) {
+    made.setIndex(faces.map((_, i) => faces[i - (i % 3) + (2 - (i % 3))] as number));
+    made.computeVertexNormals();
+  }
+  return made;
+}
+
 /** Galleys and lavatories reach the ceiling, dividers end above the heads. */
 export const topOf = (kind: Block['kind'], shell: ShellName) =>
   kind === 'divider' ? Math.min(1.62, SHELLS[shell].height - 0.3) : SHELLS[shell].height + 0.02;

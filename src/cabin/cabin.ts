@@ -38,7 +38,7 @@ import { cockpitDisplays, type Display, type Facts, seatScreen } from './display
 import { type Deck, eyeOf, type Layout, layoutOf, type Seat, type ShellName, step } from './layout';
 import { colorsOf, type Mood, MOODS } from './look';
 import { type Light, type Materials, materialsFor } from './materials';
-import { blockShape, topOf } from './room';
+import { blockShape, lining, topOf } from './room';
 import SHELLS from './shells.json';
 
 export type Place =
@@ -373,6 +373,9 @@ export class CabinView {
       for (const child of this.copies(shape, hang.map((matrix) => ({ matrix, day: 1 })), materials).children) blinds.push(child as InstancedMesh);
     group.add(...blinds);
 
+    const above = new Mesh(lining(deck.shell, deck.front, deck.back), materials('roof'));
+    above.castShadow = true;
+    group.add(above);
     for (const block of deck.blocks) {
       const top = block.kind === 'end' ? height + 0.05 : topOf(block.kind, deck.shell);
       const mesh = new Mesh(blockShape(deck.shell, block, top), materials(block.kind === 'divider' ? 'hard' : 'bin'));

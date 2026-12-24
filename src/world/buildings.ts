@@ -103,12 +103,15 @@ const FRAGMENT = /* glsl */ `
       // Walls resemble what stands around them.
       float gray = dot(around, vec3(0.3, 0.6, 0.1));
       wall = mix(wall, wall * (around / max(gray, 0.05)), known * 0.3);
+      // Calm colors, as seen through air.
+      wall = mix(wall, vec3(dot(wall, vec3(0.3, 0.6, 0.1))) * vec3(1.04, 1.0, 0.94), 0.30);
 
       float floor_ = mix(3.2, 3.9, tall);
       vec2 cell = v_place / vec2(mix(mix(2.7, 1.5, tall), 5.4, flats), floor_);
       vec2 blur = fwidth(cell);
       float coarse = max(blur.x, blur.y);
-      float far = smoothstep(0.35, 1.0, coarse);
+      // Rows of windows melt together early, long before they would shimmer.
+      float far = smoothstep(0.10, 0.62, coarse);
       vec2 at = fract(cell);
       vec2 inCell = abs(at - 0.5);
       vec2 size = mix(vec2(0.21, 0.29), vec2(0.40, 0.33), flats);
@@ -131,7 +134,7 @@ const FRAGMENT = /* glsl */ `
 
       // Frames, sills and the shadow in the reveal give a window its depth.
       float frame_ = smoothstep(size.x + 0.055, size.x + 0.02, inCell.x) * smoothstep(size.y + 0.05, size.y + 0.02, inCell.y) * (1.0 - edge.x * edge.y) * (1.0 - far) * (1.0 - curtain);
-      wall = mix(wall, vec3(0.90, 0.89, 0.86), frame_ * 0.6);
+      wall = mix(wall, vec3(0.90, 0.89, 0.86), frame_ * 0.35);
       float reveal = smoothstep(size.y - 0.09, size.y, at.y - 0.5) * (1.0 - far) * (1.0 - curtain);
 
       // Balconies: a slab in the sun, its shadow below, and a rail before the glass.
@@ -162,8 +165,8 @@ const FRAGMENT = /* glsl */ `
       // Little sky is seen from the bottom of a street.
       float street = 0.72 + 0.28 * smoothstep(0.0, 22.0, v_place.y);
       // Weather leaves streaks.
-      wall *= 0.93 + 0.12 * noise(floor(vec2(v_place.x * 1.4, v_place.y * 0.12)));
-      color = mix(wall * light, pane * (1.0 - 0.45 * reveal), window_);
+      wall *= 0.97 + 0.05 * noise(floor(vec2(v_place.x * 1.4, v_place.y * 0.12)));
+      color = mix(wall * light, mix(pane, wall * light, 0.24 + 0.24 * far) * (1.0 - 0.30 * reveal), window_);
       color = mix(color, vec3(0.86, 0.84, 0.80) * light, slab * slabAt);
       color *= 1.0 - slab * under * 0.45;
       color = mix(color, vec3(0.30, 0.33, 0.36) * light, slab * rail * 0.55);

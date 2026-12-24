@@ -1,3 +1,5 @@
+import type { Cabin } from '../ipc';
+
 /** Colors of the cabins and of their light. They resemble the airlines', without logos. Approximate. */
 export interface Colors {
   seat: string;
@@ -30,4 +32,19 @@ export const MOODS: Record<Mood, { label: string; lamp: string; lamps: number; m
   day: { label: 'Day', lamp: '#ffeedb', lamps: 0.86, mood: 0.10, screens: 1 },
   evening: { label: 'Evening', lamp: '#ffc68c', lamps: 0.5, mood: 0.8, screens: 0.85 },
   night: { label: 'Night', lamp: '#8fa4d8', lamps: 0.05, mood: 0.42, screens: 0.5 },
+};
+
+/**
+ * How the windows are darkened. The 787 has no shades: its glass tints itself. In business and first class of newer
+ * wide-bodies a sheer shade comes down first and then a dark one, at the press of a button. All others are pulled by hand.
+ */
+export type ShadeKind = 'pull' | 'sheer' | 'tint';
+export const shadeKind = (aircraft: string, cabin?: Cabin): ShadeKind =>
+  /787/.test(aircraft) ? 'tint' : /A350|A380|777/.test(aircraft) && (cabin === 'first' || cabin === 'business') ? 'sheer' : 'pull';
+
+/** What can be chosen, from open to shut. */
+export const SHADES: Record<ShadeKind, { label: string; steps: [string, string, string] }> = {
+  pull: { label: 'Window shades', steps: ['Up', 'Half', 'Down'] },
+  sheer: { label: 'Window shades', steps: ['Up', 'Sheer', 'Dark'] },
+  tint: { label: 'Window tint', steps: ['Clear', 'Dim', 'Dark'] },
 };

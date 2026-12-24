@@ -137,13 +137,13 @@ export const SKIN = /* glsl */ `
       vec2 grid = abs(n.y) > 0.5 ? vec2(p.x + abs(p.z) * 0.52, p.z) : vec2(p.x + p.y * 0.8, p.y);
       joint = max(skinJoint(grid.x, 1.9, 0.007), skinJoint(grid.y, 2.6, 0.007));
     } else joint = max(skinJoint(engine.z - r * 1.35, r * 2.2, 0.010), 0.0);
-    s.color *= 1.0 - 0.28 * joint;
+    s.color *= 1.0 - 0.15 * joint;
     s.rough += 0.25 * joint;
 
     // Air drags dirt and oil backwards.
     float streak = skinNoise(vec2(p.x * 0.22, (kind == 0 ? round_ : p.z) * 5.5)) * skinNoise(vec2(p.x * 0.9, p.z * 1.3 + p.y * 2.0));
     float low = kind == 0 ? smoothstep(0.15, 0.95, -n.y) : 0.1;
-    s.color *= 1.0 - streak * (0.04 + 0.15 * low);
+    s.color *= 1.0 - streak * (0.03 + 0.10 * low);
     s.rough += (streak - 0.2) * 0.10 + (skinNoise(sheet * 0.9) - 0.5) * 0.07;
 
     if (kind == 1) {

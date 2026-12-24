@@ -36,7 +36,7 @@ import type { Preferences } from '../ipc';
 import { deckOf, eyesIn, flightDeck } from './deck';
 import { cockpitDisplays, type Display, type Facts, seatScreen } from './displays';
 import { type Deck, eyeOf, type Layout, layoutOf, type Seat, type ShellName, step } from './layout';
-import { colorsOf, type Mood, MOODS } from './look';
+import { colorsOf, type Mood, MOODS, type ShadeKind } from './look';
 import { type Light, type Materials, materialsFor } from './materials';
 import { blockShape, lining, topOf } from './room';
 import SHELLS from './shells.json';
@@ -159,7 +159,7 @@ export class CabinView {
   private target = { x: 0, y: 0, z: 1.2 };
   private readonly keys = new Set<string>();
   private bob = 0;
-  private closed = { now: 0, goal: 0 };
+  private closed: { now: number; goal: number; kind: ShadeKind } = { now: 0, goal: 0, kind: 'pull' };
   private mood: Mood = 'day';
   private lamps = { lamps: 1, mood: 0.1, screens: 1, lamp: new Color('#fff3e2') };
   private accent = new Color('#5cc2ff');
@@ -329,9 +329,14 @@ export class CabinView {
     this.aside = covered;
   }
 
-  setLight(mood: Mood, shades: boolean) {
+  /** `shades` from 0, which is open, to 1. */
+  setLight(mood: Mood, shades: number, kind: ShadeKind) {
     this.mood = mood;
-    this.closed.goal = shades ? 1 : 0;
+    this.closed.goal = shades;
+    if (kind !== this.closed.kind) {
+      this.closed.kind = kind;
+      this.placeBlinds();
+    }
     this.shadowAt.x = 1e9;
   }
 
@@ -486,13 +491,22 @@ export class CabinView {
   }
 
   private placeBlinds() {
-    const open = 1 - this.closed.now;
+    const { now, kind } = this.closed;
+    // A sheer shade is all the way down at one half. Then it turns dark.
+    const down = kind === 'sheer' ? Math.min(1, now * 2) : now;
+    const blind = this.materials?.('shade');
+    if (blind) blind.opacity = kind === 'sheer' ? 0.72 + 0.28 * Math.max(0, now * 2 - 1) : 1;
+    const pane = this.materials?.('pane');
+    if (pane) {
+      const tint = kind === 'tint' ? now : 0;
+      pane.opacity = 0.05 + 0.92 * tint;
+      pane.color.set('#dfe9f2').lerp(new Color('#03102a'), Math.min(1, tint * 2.5));
+    }
     for (const mesh of this.blinds) {
-      mesh.visible = this.closed.now > 0.01;
-      this.blindPlaces.forEach((place, i) => mesh.setMatrixAt(i, place.clone().scale(new Vector3(1, Math.max(0.02, this.closed.now), 1))));
+      mesh.visible = kind !== 'tint' && now > 0.01;
+      this.blindPlaces.forEach((place, i) => mesh.setMatrixAt(i, place.clone().scale(new Vector3(1, Math.max(0.02, down), 1))));
       mesh.instanceMatrix.needsUpdate = true;
     }
-    return open;
   }
 
   // Looking around and walking.
@@ -642,6 +656,13 @@ export class CabinView {
     this.renderer.render(this.scene, camera);
   }
 
+  /** The share of the daylight that the shades hold back. */
+  private daylightKept(): number {
+    const { now, kind } = this.closed;
+    if (kind === 'sheer') return now <= 0.5 ? now * 0.9 : 0.45 + (now - 0.5) * 1.05;
+    return now * (kind === 'tint' ? 0.93 : 0.97);
+  }
+
   private lightUp(facts: Facts, seconds: number) {
     const wish = MOODS[this.mood];
     const share = 1 - Math.exp(-seconds * 2.5);
@@ -650,11 +671,11 @@ export class CabinView {
     this.lamps.screens += (wish.screens - this.lamps.screens) * share;
     this.lamps.lamp.lerp(new Color(wish.lamp), share);
     if (Math.abs(this.closed.now - this.closed.goal) > 0.002) {
-      this.closed.now += (this.closed.goal - this.closed.now) * Math.min(1, seconds * 3.2);
+      this.closed.now += (this.closed.goal - this.closed.now) * Math.min(1, seconds * (this.closed.kind === 'tint' ? 0.9 : 3.2));
       this.placeBlinds();
       this.shadowAt.x = 1e9;
     }
-    const open = this.place?.kind === 'cockpit' ? 1 : 1 - this.closed.now * 0.97;
+    const open = this.place?.kind === 'cockpit' ? 1 : 1 - this.daylightKept();
     this.light.lampLight.value.copy(this.lamps.lamp).multiplyScalar(this.lamps.lamps);
     this.light.dayLight.value.set('#dbe8ff').multiplyScalar(0.40 * open);
     this.light.moodLight.value.copy(this.accent).multiplyScalar(this.lamps.mood);
@@ -663,7 +684,7 @@ export class CabinView {
     if (glow) glow.emissive.copy(this.lamps.lamp).multiplyScalar(0.25 + this.lamps.lamps * 1.3).add(this.accent.clone().multiplyScalar(this.lamps.mood * 0.5));
     // Closed blinds are thin, and glow with the light behind them.
     const blind = this.materials?.('shade');
-    if (blind) blind.emissive.set('#ffe6c4').multiplyScalar(0.34 * this.closed.now);
+    if (blind) blind.emissive.set('#ffe6c4').multiplyScalar(this.closed.kind === 'sheer' ? 0.62 - 0.5 * Math.max(0, this.closed.now * 2 - 1) : 0.2);
     if (accent) accent.emissive.copy(this.accent).multiplyScalar(0.35 + this.lamps.mood * 0.9);
     for (const name of Object.keys(this.displays)) {
       const material = this.materials?.(name);

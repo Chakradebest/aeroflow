@@ -16,9 +16,9 @@ const paper = (from: OffscreenCanvas) => from.getContext('2d') as OffscreenCanva
 
 /** Lays one hue over a picture and keeps its light and shadow. */
 const TONES: Partial<Record<Tone, { hue: string; shade: string; light: string }>> = {
-  mono: { hue: '#808080', shade: '#ffffff', light: 'brightness(1.5) contrast(1.12)' },
-  midnight: { hue: '#2f62c9', shade: '#a9bdf2', light: 'brightness(1.3) contrast(1.1)' },
-  vintage: { hue: '#a8793f', shade: '#fff1d6', light: 'brightness(1.4)' },
+  mono: { hue: '#808080', shade: '#ffffff', light: 'brightness(1.42) contrast(0.86)' },
+  midnight: { hue: '#5272a8', shade: '#aebfe2', light: 'brightness(1.16) contrast(0.86)' },
+  vintage: { hue: '#a08a68', shade: '#fdf3e2', light: 'brightness(1.5) contrast(0.82)' },
 };
 export function toned(picture: Picture, tone: Tone): Picture {
   const look = TONES[tone];
@@ -68,7 +68,7 @@ async function bestAerial(x: number, y: number, z: number) {
   return undefined;
 }
 
-const spaceTiles = new Cache<ImageBitmap | undefined>(200, async (key) => {
+const spaceTiles = new Cache<ImageBitmap | undefined>(320, async (key) => {
   const [z, x, y] = key.split('/').map(Number) as [number, number, number];
   const answer = await get(SENTINEL.url(z, x, y));
   return answer && createImageBitmap(await answer.blob());

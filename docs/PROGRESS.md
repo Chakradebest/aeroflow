@@ -138,7 +138,6 @@ Checked automatically, in the real app:
 - [x] 119 frames per second in flight, 222 while turning over a city, 240 on Home, on an RTX 5080 laptop
 
 - [ ] Whether the new sounds are pleasant
-- [ ] Version 1.1.0 on macOS and Linux
 
 ## Known limits
 
@@ -157,7 +156,7 @@ Checked automatically, in the real app:
 - The installers aren't signed with a paid certificate, so Windows and macOS warn at the first start.
 - On macOS and Linux, liquid glass looks frosted.
 
-## Version 1.1.0
+## Version 1.1.1
 
 Checked automatically: 152 tests of the interface, 36 of the core, and 21 scenarios in the real app on Windows. The
 installers of all three systems were built, installed and started by GitHub.

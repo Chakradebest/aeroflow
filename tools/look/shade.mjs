@@ -1,0 +1,16 @@
+import { launch, newFolder, sessionRow, sleep, sql, until } from '../app-driver.mjs';
+const folder = newFolder(); const first = await launch({ folder, port: 9681 }); await sleep(1200); await first.kill();
+const keep = (key, value) => sql(folder, (db) => db.prepare('INSERT OR REPLACE INTO kept VALUES (?, ?)').run(key, value));
+const place = (code, lat, lon) => ({ code, city: code, name: code, lat, lon });
+const [airline = 'AF', aircraft = 'Airbus A350-900', tag = 'sh'] = process.argv.slice(2);
+keep('preferences', JSON.stringify({ online: true, touchSounds: false, momentSounds: false, crew: false }));
+keep('session', JSON.stringify({ ...JSON.parse(sessionRow({ secs: 6000, left: 3000 })), flight: { number: 'XX9', airline, airlineName: 'x', aircraft, cabin: 'economy', seat: 'window', from: place('CDG', 49.0097, 2.5479), to: place('JFK', 40.6394, -73.7793) } }));
+const app = await launch({ folder, port: 9682 });
+await app.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 810, deviceScaleFactor: 1.2, mobile: false });
+await app.click('Active flight, in progress'); await until('views', () => app.run(`!!document.querySelector('.view-choice')`));
+const view = (c) => app.run(`(() => { const s = document.querySelector('.view-choice'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${c}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+await view('seat'); await sleep(9000); await app.shot(`${tag}-open`);
+await app.run(`[...document.querySelectorAll('.comfort-shades input')].at(+(2)).click()`); await sleep(5000); await app.shot(`${tag}-shut`); await app.run(`[...document.querySelectorAll('.comfort-shades input')].at(1).click()`); await sleep(5000); await app.shot(`${tag}-half`);
+await view('flat'); await sleep(3000); await app.shot(`${tag}-flat3`); await sleep(9000); await app.shot(`${tag}-flat12`);
+for (let i = 0; i < 9; i++) await app.run('aeroflowWorld.raiseBy(0.8)'); await sleep(7000); await app.shot(`${tag}-flatnear`);
+console.log(JSON.stringify(app.errors.slice(0, 3)).slice(0, 900)); await app.kill(); process.exit(0);

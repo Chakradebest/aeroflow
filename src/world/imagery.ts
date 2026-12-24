@@ -15,7 +15,7 @@ import { AERIAL, OSM_CREDIT, SENTINEL } from './sources';
 type Picture = ImageBitmap | OffscreenCanvas;
 
 /** Cesium asks again later for whatever gets `undefined`. */
-const MOST_AT_ONCE = 72;
+const MOST_AT_ONCE = 110;
 
 const canvas = (width: number, height = width) => new OffscreenCanvas(width, height);
 const paper = (from: OffscreenCanvas) => from.getContext('2d') as OffscreenCanvasRenderingContext2D;

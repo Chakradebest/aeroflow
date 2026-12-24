@@ -282,6 +282,13 @@ const SHADER = /* glsl */ `${COMMON}
 
   void main() {
     vec4 color = texture(colorTexture, v_textureCoordinates);
+    // No lens draws every dot apart from its neighbor. What is crisp to the last dot looks like a drawing.
+    vec2 dot_ = 1.0 / czm_viewport.zw;
+    vec3 beside = (texture(colorTexture, v_textureCoordinates + vec2(dot_.x, 0.0)).rgb + texture(colorTexture, v_textureCoordinates - vec2(dot_.x, 0.0)).rgb
+      + texture(colorTexture, v_textureCoordinates + vec2(0.0, dot_.y)).rgb + texture(colorTexture, v_textureCoordinates - vec2(0.0, dot_.y)).rgb) * 0.25;
+    vec3 across = (texture(colorTexture, v_textureCoordinates + dot_).rgb + texture(colorTexture, v_textureCoordinates - dot_).rgb
+      + texture(colorTexture, v_textureCoordinates + vec2(dot_.x, -dot_.y)).rgb + texture(colorTexture, v_textureCoordinates + vec2(-dot_.x, dot_.y)).rgb) * 0.25;
+    color.rgb = color.rgb * 0.40 + beside * 0.38 + across * 0.22;
 ${SETUP}
     // From space the globe has its own air.
     if (height > 300000.0) {
@@ -349,18 +356,18 @@ ${SETUP}
     vec3 bleed = vec3(0.0);
     for (int i = 0; i < 14; i++) {
       float turn = float(i) * 2.39996;
-      float far_ = sqrt(float(i) + 0.6) * 4.6;
+      float far_ = sqrt(float(i) + 0.6) * 3.4;
       vec3 near2 = texture(colorTexture, v_textureCoordinates + vec2(cos(turn), sin(turn)) * far_ / czm_viewport.zw).rgb;
-      bleed += near2 * smoothstep(0.90, 1.0, max(near2.r, max(near2.g, near2.b))) * exp(-float(i) * 0.13);
+      bleed += near2 * smoothstep(0.93, 1.0, max(near2.r, max(near2.g, near2.b))) * exp(-float(i) * 0.13);
     }
-    color.rgb += bleed * 0.034 * (1.0 + night * 1.6);
+    color.rgb += bleed * 0.026 * (1.0 + night * 1.6);
 
     color.rgb = graded(color.rgb);
     // A lens is a little darker toward its corners, and no sensor is free of grain.
     vec2 off = v_textureCoordinates - 0.5;
-    color.rgb *= 1.0 - dot(off, off) * 0.22;
+    color.rgb *= 1.0 - dot(off, off) * 0.13;
     float grain = fract(sin(dot(gl_FragCoord.xy + fract(czm_frameNumber * 0.137) * 91.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    color.rgb += grain * 0.012;
+    color.rgb += grain * 0.005;
     out_FragColor = vec4(clamp(color.rgb, 0.0, 1.0), color.a);
   }
 `;

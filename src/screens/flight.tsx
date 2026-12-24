@@ -204,7 +204,7 @@ function InFlight({ session }: { session: Session }) {
       {outside && flight && !online && place && <div className="world" data-ready="true">{cabin(null)}</div>}
       {outside && place && (
         <Glass className="cabin-comfort">
-          <Comfort onChange={() => refresh((n) => n + 1)} />
+          <Comfort aircraft={flight?.aircraft ?? ''} cabin={place.kind === 'seat' ? place.seat.cabin : undefined} onChange={() => refresh((n) => n + 1)} />
           {!online && (
             <button type="button" className="link" onClick={() => setAsking('online')}>
               Show the real landscape outside
@@ -221,6 +221,13 @@ function InFlight({ session }: { session: Session }) {
               )}
             </p>
           )}
+        </Glass>
+      )}
+      {outside && camera === 'flat' && online && (
+        <Glass className="map-panel">
+          <h2>Map</h2>
+          <MapLook />
+          <p className="hint">Drag to move, scroll to come closer.</p>
         </Glass>
       )}
       {outside && problem && (
@@ -306,7 +313,7 @@ function InFlight({ session }: { session: Session }) {
               ))}
             </select>
           )}
-          {session.flight && online && (
+          {session.flight && online && !(outside && camera === 'flat') && (
             <PopButton label="Map" title="What the Earth looks like" icon={<MapIcon />}>
               <MapLook />
             </PopButton>

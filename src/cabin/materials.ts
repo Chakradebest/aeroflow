@@ -143,7 +143,8 @@ export function materialsFor(colors: Colors, light: Light, screens: Record<strin
       case 'metal': return plain('#c5c8cc', 0.28, 1);
       case 'dark': return plain('#101215', 0.4);
       case 'sign': return plain('#dcdedf', 0.5);
-      case 'shade': return plain('#cfcdc6', 0.7);
+      // Seen from both sides: from the seats, and by the sun outside.
+      case 'shade': return Object.assign(covered('#cfcdc6', 0.7, 'leather', 0.3), { transparent: true });
       case 'glow': case 'accent': {
         const material = plain('#ffffff', 0.6);
         material.emissive = new Color('#ffffff');
@@ -164,7 +165,7 @@ export function materialsFor(colors: Colors, light: Light, screens: Record<strin
     if (known) return known;
     const material = lit(make(name), light);
     material.name = name;
-    material.side = FrontSide;
+    material.side = name === 'shade' ? DoubleSide : FrontSide;
     // The sun has to be stopped by walls that are only drawn from the inside.
     material.shadowSide = DoubleSide;
     made.set(name, material);

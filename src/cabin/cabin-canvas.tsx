@@ -12,7 +12,7 @@ import type { World } from '../world/world';
 import type { CabinView, Place } from './cabin';
 import type { Facts } from './displays';
 import type { Seat } from './layout';
-import { colorsOf, type Mood } from './look';
+import { colorsOf, type Mood, shadeKind } from './look';
 
 /** Where the aircraft is, for the screens, the sun and the horizon. Without a flight it cruises somewhere. */
 function factsOf(airline: string, flying: { flight: Flight; session: Session } | undefined): Facts {
@@ -57,7 +57,8 @@ export function CabinCanvas({
   aircraft: string;
   place: Place;
   mood: Mood;
-  shades: boolean;
+  /** From 0, which is open, to 1. */
+  shades: number;
   /** Covered on the left, in pixels. */
   aside?: number;
   flying?: { flight: Flight; session: Session } | undefined;
@@ -124,7 +125,8 @@ export function CabinCanvas({
     };
   }, [view, airline, aircraft, place]);
 
-  useEffect(() => view?.setLight(mood, shades), [view, mood, shades]);
+  const kind = shadeKind(aircraft, place.kind === 'seat' ? place.seat.cabin : undefined);
+  useEffect(() => view?.setLight(mood, shades, kind), [view, mood, shades, kind]);
   useEffect(() => view?.setAside(aside), [view, aside]);
 
   useEffect(() => {

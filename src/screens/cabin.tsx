@@ -4,25 +4,26 @@ import type { Place } from '../cabin/cabin';
 import { CabinCanvas } from '../cabin/cabin-canvas';
 import { deckNote } from '../cabin/deck';
 import { layoutOf, type Seat, seatById, seatFor } from '../cabin/layout';
-import { type Mood, MOODS } from '../cabin/look';
+import { type Mood, MOODS, SHADES, shadeKind } from '../cabin/look';
 import { planOf } from '../cabin/plans';
 import { SeatMap } from '../cabin/seat-map';
-import { Segmented, Switch } from '../components/controls';
+import { Segmented } from '../components/controls';
 import { aircraftNamed, fullName } from '../data/aircraft';
 import { AIRLINES } from '../data/airlines';
 import { airlineOf, cabinName, edit } from '../flight/draft';
 import { Glass } from '../glass/glass';
 import { Toolbar } from '../glass/toolbar';
-import type { SeatWish } from '../ipc';
+import type { Cabin, SeatWish } from '../ipc';
 import { open, setDraft, useDraft, useImmersed, useSession } from '../lib/state';
 import { FullscreenButton } from '../shell/fullscreen';
 
 type Way = Place['kind'];
 
 /** Light and blinds stay as they were chosen, in the cabin and in flight. */
-export const comfort: { mood: Mood; shades: boolean } = { mood: 'day', shades: false };
+export const comfort: { mood: Mood; shades: number } = { mood: 'day', shades: 0 };
 
-export function Comfort({ onChange }: { onChange: () => void }) {
+export function Comfort({ aircraft, cabin, onChange }: { aircraft: string; cabin?: Cabin | undefined; onChange: () => void }) {
+  const { label, steps } = SHADES[shadeKind(aircraft, cabin)];
   return (
     <>
       <Segmented
@@ -35,10 +36,11 @@ export function Comfort({ onChange }: { onChange: () => void }) {
         }}
       />
       <div className="comfort-shades">
-        Window shades
-        <Switch
-          label="Window shades"
-          checked={comfort.shades}
+        {label}
+        <Segmented
+          label={label}
+          value={comfort.shades}
+          options={steps.map((step, index) => ({ value: index / 2, label: step }))}
           onChange={(shades) => {
             comfort.shades = shades;
             onChange();
@@ -189,7 +191,7 @@ export function CabinScreen() {
           <Gauge />
           Cockpit
         </button>
-        <Comfort onChange={() => refresh((n) => n + 1)} />
+        <Comfort aircraft={aircraft} cabin={place?.kind === 'seat' ? place.seat.cabin : undefined} onChange={() => refresh((n) => n + 1)} />
         <FullscreenButton />
       </Toolbar>
       <Glass className="cabin-facts">

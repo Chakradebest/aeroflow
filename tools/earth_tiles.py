@@ -27,7 +27,7 @@ def pictures():
     for level in range(FINEST, -1, -1):
         rows = 2**level
         # Scaling down softens a little. This restores the edge without adding halos.
-        whole = whole.resize((rows * 1024, rows * 512), Image.Resampling.LANCZOS).filter(ImageFilter.UnsharpMask(0.9, 45, 2))
+        whole = whole.resize((rows * 1024, rows * 512), Image.Resampling.LANCZOS).filter(ImageFilter.UnsharpMask(0.9, 18, 2))
         for x in range(rows * 2):
             folder = OUT / "tiles" / str(level) / str(x)
             folder.mkdir(parents=True, exist_ok=True)

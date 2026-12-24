@@ -78,7 +78,7 @@ FINS = {
     "KL": ("KLM", "arialbd", "#1b86d2", 0.52, 0.36, 0.44, False),
     "XC": ("corendon", "arialbi", "#ffffff", 0.52, 0.52, 0.74, True),
     "CD": ("corendon", "arialbi", "#ffffff", 0.50, 0.55, 0.86, True),
-    "6E": ("IndiGo", "arial", "#1b3fae", 0.50, 0.80, 0.30, False),
+    "6E": ("IndiGo", "arial", "#1b3fae", 0.33, 0.74, 0.42, True),
 }
 MARKS = {
     "KL": {"737-700": "PH-BGD", "737-800": "PH-BXA", "737-900": "PH-BXO", "777-200er": "PH-BQA", "777-300er": "PH-BVA", "787-9": "PH-BHA", "787-10": "PH-BKA", "a330-200": "PH-AOA", "a330-300": "PH-AKA", "a321neo": "PH-AXA"},
@@ -302,14 +302,14 @@ def air_france(c, p, q):
     blue, red = rgb("#1b2559"), rgb("#e1251b")
     h, d, m = q
     fin = np.broadcast_to(WHITE, (*h.shape, 3))
-    # Bars along the front edge: a wide one, two narrow ones and a red one.
-    for a, b, color in ((0.14, 0.33, blue), (0.40, 0.46, blue), (0.51, 0.55, blue), (0.62, 0.82, red)):
+    # Bars along the front edge: a wide one, three that get thinner, and a red one.
+    for a, b, color in ((0.07, 0.33, blue), (0.40, 0.49, blue), (0.555, 0.605, blue), (0.665, 0.69, blue), (0.75, 1.10, red)):
         fin = mix(fin, color, soft(m - a, 0.012) * soft(b - m, 0.012) * soft(h - 0.03, 0.01) * soft(0.965 - d, 0.02))
     return dict(body=WHITE, fin=fin, engine=WHITE, winglet=blue)
 
 
 def delta(c, p, q):
-    navy, red, wine = rgb("#0e1d42"), rgb("#c8102e"), rgb("#8f1026")
+    navy, red, wine = rgb("#0e1d42"), rgb("#d8392c"), rgb("#a92a2b")
     f, t = p["s"] / c.long, p["t"]
     edge = curve(f, (0, -1.4), (0.07, -1.05), (0.16, -0.68), (0.3, -0.58), (0.72, -0.58), (0.86, -0.8), (0.95, -1.5), (1, -1.6))
     body = mix(np.broadcast_to(WHITE, (*t.shape, 3)), navy, soft(edge - t))
@@ -386,12 +386,12 @@ def american(c, p, q):
     silver, blue, red = rgb("#d6dade"), rgb("#1267ab"), rgb("#c8202f")
     h, d, _ = q
     # Bands, blue in the front half and red in the rear, and only red ones at the foot.
-    split = soft(h - 0.24 - 0.62 * d, 0.012)
-    level = (h - 0.07 * d) * 6.6
+    split = soft(0.56 + 0.22 * h - d, 0.012) * soft(h - 0.30, 0.012)
+    level = np.where(h > 0.30, (h - 0.03 * d) * 9.0, (h - 0.03 * d) * 6.4 + 0.25)
     band = np.abs((level + 0.5 * (1 - split)) % 1 - 0.5)
     fin = np.broadcast_to(rgb("#eceef0"), (*h.shape, 3))
     front = split
-    on = soft(0.27 - band, 0.05) * soft(d - 0.04, 0.02)
+    on = soft(0.33 - band, 0.05) * soft(d - 0.04, 0.02)
     fin = mix(mix(fin, red, on * (1 - front)), blue, on * front)
     fin = mix(fin, silver, soft(0.03 - d, 0.02))
     t = p["t"]
@@ -437,8 +437,9 @@ def indigo(c, p, q):
     body = mix(body, blue, soft(edge - t))
     h, d, _ = q
     rise = lambda x: 0.97 * np.clip(x, 0, 2) ** 1.5
-    fin = mix(np.broadcast_to(pale, (*h.shape, 3)), sky, soft(rise((d + 0.13) / 0.92) - h, 0.012))
-    fin = mix(fin, blue, soft(rise((d - 0.08) / 0.92) - h, 0.012))
+    fin = mix(np.broadcast_to(pale, (*h.shape, 3)), sky, soft(rise((d + 0.20) / 0.92) - h, 0.012))
+    fin = mix(fin, pale, soft(rise((d + 0.02) / 0.92) - h, 0.012))
+    fin = mix(fin, blue, soft(rise((d - 0.07) / 0.92) - h, 0.012))
     return dict(body=body, fin=fin, engine=blue, winglet=blue)
 
 

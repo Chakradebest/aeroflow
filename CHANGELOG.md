@@ -1,6 +1,17 @@
 # Changelog
 
+## 1.1.1 (24 December 2026)
+
+- Window shades come down again. The 787 tints its glass instead, and business and first class of the A350, A380 and 777
+  have a sheer and a dark one
+- Flat map: the whole route in view, day instead of night, names of both airports, and every map style beside it
+- Film: land is there within seconds after nearly every cut
+- Softer light, lens, facades and map colors. White paint keeps its shape in the sun
+- Tails of American, Air France, Delta and IndiGo corrected beside photographs
+
 ## 1.1.0 (24 December 2026)
+
+Not released on its own: everything below is part of 1.1.1.
 
 - Liquid glass as in Sorty: a drop flows to what you choose, bars and switches give way, menus open as glass, and the
   rims bend light. Seven settings and four kinds of glass

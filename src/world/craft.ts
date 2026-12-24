@@ -71,6 +71,8 @@ export class Craft {
   private sunSide = 0;
   private began: number | undefined;
   private cut = 0;
+  /** All that is in view has arrived. Set by the world. */
+  landReady = true;
   private readonly engine: Triple | undefined;
   /** What the user turned the camera by, in degrees, and how much closer they came. */
   private turned = { around: 0, over: 0, far: 1 };
@@ -109,11 +111,11 @@ export class Craft {
       url: address,
       upAxis: Axis.Y,
       forwardAxis: Axis.X,
-      environmentMapOptions: { brightness: 2.7, saturation: 0.55, atmosphereScatteringIntensity: 3, groundAlbedo: 0.35 },
+      environmentMapOptions: { brightness: 1.75, saturation: 0.8, atmosphereScatteringIntensity: 3, groundAlbedo: 0.4 },
     });
     model.readyEvent.addEventListener(() => URL.revokeObjectURL(address));
     model.show = false;
-    model.lightColor = new Cartesian3(3.15, 3.02, 2.8);
+    model.lightColor = new Cartesian3(3.25, 3.02, 2.66);
     if (this.gone) {
       model.destroy();
       return undefined;
@@ -144,7 +146,7 @@ export class Craft {
       incrementallyLoadTextures: false,
       customShader: this.skin,
       // Light from the sky and the ground. As it comes it is too dim and too blue for the side in the shade.
-      environmentMapOptions: { brightness: 2.7, saturation: 0.55, atmosphereScatteringIntensity: 3, groundAlbedo: 0.35 },
+      environmentMapOptions: { brightness: 1.75, saturation: 0.8, atmosphereScatteringIntensity: 3, groundAlbedo: 0.4 },
     });
     model.readyEvent.addEventListener(() => URL.revokeObjectURL(address));
     if (this.gone) {
@@ -153,7 +155,7 @@ export class Craft {
     }
     model.show = false;
     // The landscape is lit by photographs. The aircraft needs more light to match them.
-    model.lightColor = new Cartesian3(3.15, 3.02, 2.8);
+    model.lightColor = new Cartesian3(3.25, 3.02, 2.66);
     return this.scene.primitives.add(model) as Model;
   }
 
@@ -183,6 +185,7 @@ export class Craft {
   reset() {
     this.turned = { around: 0, over: 0, far: 1 };
     this.began = undefined;
+    this.cut = 0;
     this.sunSide = 0;
   }
 
@@ -203,7 +206,7 @@ export class Craft {
     if (model) {
       model.modelMatrix = frame;
       model.show = camera !== 'outside' && camera !== 'inside';
-      model.minimumPixelSize = camera === 'flat' ? 120 : 0;
+      model.minimumPixelSize = camera === 'flat' ? 104 : 0;
     }
     if (this.small) {
       this.small.modelMatrix = frame;
@@ -218,7 +221,13 @@ export class Craft {
     const t = performance.now() / 1000;
     const strobe = this.lamps[3]?.lit(t) ?? 0;
     const beacon = this.lamps[5]?.lit(t) ?? 0;
-    this.skin.setUniform('u_lit', new Cartesian4(1, strobe, beacon, 0.55 + 0.45 * this.dark));
+    // On a map it is a sign rather than an aircraft, and has no lamps.
+    const lamps = camera === 'flat' ? 0 : 0.5 + 0.5 * this.dark;
+    // Up high less light comes back from above and below, and a photographer opens the lens a little.
+    const open = 1 + 0.3 * Math.min(1, this.low / 9000);
+    for (const each of [model, this.open, this.gear, this.small]) if (each) each.lightColor = new Cartesian3(3.25 * open, 3.02 * open, 2.66 * open);
+    this.skin.setUniform('u_map', camera === 'flat' ? 1 : 0);
+    this.skin.setUniform('u_lit', new Cartesian4(1, strobe, beacon, lamps));
     if (camera === 'flat' || camera === 'outside' || camera === 'free' || camera === 'inside') {
       this.at = undefined;
       return;
@@ -234,12 +243,16 @@ export class Craft {
     let shot: Shot = camera === 'film' ? (FILM[0] as Shot) : SHOTS[camera];
     let moved = 0;
     if (camera === 'film') {
+      // It doesn't cut away from a landscape that is still arriving, as the next one would have to begin again.
       this.began ??= now;
-      const index = Math.floor((now - this.began) / CUT) % FILM.length;
-      if (index !== this.cut) this.at = undefined;
-      this.cut = index;
-      shot = FILM[index] as Shot;
-      moved = ((now - this.began) % CUT) - CUT / 2;
+      const long = now - this.began;
+      if (long > CUT && (this.landReady || long > CUT * 1.8)) {
+        this.cut = (this.cut + 1) % FILM.length;
+        this.began = now;
+        this.at = undefined;
+      }
+      shot = FILM[this.cut] as Shot;
+      moved = Math.min(CUT, now - this.began) - CUT / 2;
     } else this.began = undefined;
     const side = this.sunSide;
     const mirror = ([x, y, z]: Triple): Triple => [x, y * side, z];
@@ -367,6 +380,7 @@ function skinShader(spots: ReturnType<typeof spotsOf>): CustomShader {
       u_tail: three(spots.tail),
       u_top: three([(spots.nose + (spots.tail[0] ?? 0)) / 2 + 2, spots.top, 0]),
       u_belly: three([(spots.nose + (spots.tail[0] ?? 0)) / 2 + 2, spots.belly, 0]),
+      u_map: { type: UniformType.FLOAT, value: 0 },
       u_lit: { type: UniformType.VEC4, value: new Cartesian4(1, 0, 0, 0.5) },
       u_spin: { type: UniformType.FLOAT, value: 0 },
       u_night: { type: UniformType.FLOAT, value: 0 },
@@ -381,7 +395,8 @@ function skinShader(spots: ReturnType<typeof spotsOf>): CustomShader {
       int kind = int(floor(material.emissive.r / ${TRACE.toFixed(6)}));
       vec3 n = normalize(v_skinNormal);
       Skin s = skinOf(kind, fsInput.attributes.positionMC, n, material.diffuse, u_engine0, u_engine1, u_engine2, u_engine3, u_body, u_spin, u_night);
-      material.diffuse = s.color * (1.0 - s.metal);
+      // The whitest paint returns about four fifths of the light. More, and it has no shape in the sun.
+      material.diffuse = s.color * 0.82 * (1.0 - s.metal);
       material.specular = mix(vec3(0.05), s.color, s.metal);
       material.roughness = s.rough;
       material.occlusion = s.open;
@@ -398,7 +413,9 @@ function skinShader(spots: ReturnType<typeof spotsOf>): CustomShader {
       float up = 0.5 + 0.5 * dot(facing, czm_viewRotation * normalize(czm_viewerPositionWC));
       material.emissive += mix(vec3(0.16, 0.19, 0.20), vec3(0.42, 0.56, 0.74), up) * edge * 0.42 * s.open * (1.0 - s.rough) * (1.0 - 0.95 * u_night);
       // Light that comes back up from ground and clouds, which a photograph from below always shows.
-      material.emissive += s.color * (1.0 - s.metal) * vec3(0.15, 0.16, 0.16) * smoothstep(0.42, 0.0, up) * s.open * (1.0 - 0.95 * u_night);
+      material.emissive += s.color * (1.0 - s.metal) * vec3(0.10, 0.11, 0.115) * smoothstep(0.42, 0.0, up) * s.open * (1.0 - 0.95 * u_night);
+      // On a map it is seen as if lit from everywhere.
+      material.emissive += s.color * 0.62 * u_map;
       if (kind == 0 && !gl_FrontFacing) {
         // Hairlines between triangles show the far wall from inside. It has the same colors, but no light.
         material.emissive = material.diffuse * 0.6 * (1.0 - 0.95 * u_night);

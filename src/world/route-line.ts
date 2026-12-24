@@ -2,8 +2,12 @@
 import { along } from '../flight/route';
 import type { Flight } from '../ipc';
 import {
+  Cartesian2,
   Cartesian3,
   Color,
+  HorizontalOrigin,
+  LabelCollection,
+  LabelStyle,
   Material,
   type Polyline,
   PolylineCollection,
@@ -20,6 +24,7 @@ export class RouteLine {
   private readonly ends: PointPrimitiveCollection;
   private readonly flown: Polyline;
   private readonly ahead: Polyline;
+  private readonly names: LabelCollection;
   private at = -1;
 
   constructor(
@@ -34,17 +39,31 @@ export class RouteLine {
       material: Material.fromType('PolylineDash', { color: white.withAlpha(0.85), gapColor: new Color(0.02, 0.05, 0.12, 0.25), dashLength: 14 }),
     });
     this.flown = this.lines.add({
-      width: 6,
-      material: Material.fromType('PolylineOutline', { color: Color.fromCssColorString('#ffcf5c'), outlineColor: new Color(0.02, 0.05, 0.12, 0.65), outlineWidth: 2 }),
+      width: 5,
+      material: Material.fromType('PolylineOutline', { color: Color.fromCssColorString('#ffcf5c'), outlineColor: new Color(0.02, 0.05, 0.12, 0.3), outlineWidth: 1 }),
     });
     for (const { lon, lat } of flight.mystery ? [flight.from] : [flight.from, flight.to])
-      this.ends.add({ position: Cartesian3.fromDegrees(lon, lat, HEIGHT), pixelSize: 11, color: white, outlineColor: Color.fromCssColorString('#0b1220'), outlineWidth: 3 });
-    this.lines.show = this.ends.show = false;
+      this.ends.add({ position: Cartesian3.fromDegrees(lon, lat, HEIGHT), pixelSize: 10, color: white, outlineColor: new Color(0.02, 0.05, 0.12, 0.35), outlineWidth: 3 });
+    this.names = scene.primitives.add(new LabelCollection());
+    for (const { lon, lat, code } of flight.mystery ? [flight.from] : [flight.from, flight.to])
+      this.names.add({
+        position: Cartesian3.fromDegrees(lon, lat, HEIGHT),
+        text: code,
+        font: '600 30px "Segoe UI Variable", "SF Pro Text", system-ui, sans-serif',
+        scale: 0.5,
+        style: LabelStyle.FILL_AND_OUTLINE,
+        outlineWidth: 5,
+        pixelOffset: new Cartesian2(0, -20),
+        horizontalOrigin: HorizontalOrigin.CENTER,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      });
+    this.lines.show = this.ends.show = this.names.show = false;
+    this.over(false);
   }
 
   /** `share` flown, or `undefined` where no line belongs. */
   show(share: number | undefined) {
-    this.lines.show = this.ends.show = share !== undefined;
+    this.lines.show = this.ends.show = this.names.show = share !== undefined;
     if (share === undefined || Math.abs(share - this.at) < 0.0004) return;
     this.at = share;
     const { from, to } = this.flight;
@@ -57,7 +76,24 @@ export class RouteLine {
     if (!this.flight.mystery) this.ahead.positions = between(Math.min(share, 0.9999), 1);
   }
 
+  /** On a bright map the way ahead is dark, on a photograph it is white. */
+  over(bright: boolean) {
+    const color = bright ? Color.fromCssColorString('#33415c') : Color.WHITE;
+    this.ahead.material = Material.fromType('PolylineDash', { color: color.withAlpha(0.9), gapColor: Color.TRANSPARENT, dashLength: 16 });
+    this.flown.material = Material.fromType('PolylineOutline', {
+      color: Color.fromCssColorString(bright ? '#0a7aff' : '#ffd66b'),
+      outlineColor: new Color(0.02, 0.05, 0.12, bright ? 0 : 0.28),
+      outlineWidth: 1,
+    });
+    for (let i = 0; i < this.names.length; i++) {
+      const name = this.names.get(i);
+      name.fillColor = bright ? Color.fromCssColorString('#1c2636') : Color.WHITE;
+      name.outlineColor = bright ? Color.WHITE.withAlpha(0.85) : new Color(0.02, 0.05, 0.12, 0.5);
+    }
+  }
+
   destroy() {
+    this.scene.primitives.remove(this.names);
     this.scene.primitives.remove(this.lines);
     this.scene.primitives.remove(this.ends);
   }

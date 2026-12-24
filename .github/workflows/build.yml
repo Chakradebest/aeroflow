@@ -19,7 +19,7 @@ jobs:
         name: ${{ fromJSON(inputs.system && inputs.system != 'all' && format('["{0}"]', inputs.system) || '["windows", "macos", "linux"]') }}
     name: ${{ matrix.name }}
     # The oldest supported Ubuntu, so that the app also runs on older systems.
-    runs-on: ${{ matrix.name == 'windows' && 'windows-latest' || matrix.name == 'macos' && 'macos-latest' || 'ubuntu-22.04' }}
+    runs-on: ${{ matrix.name == 'windows' && 'windows-latest' || matrix.name == 'macos' && 'macos-15-intel' || 'ubuntu-22.04' }}
     timeout-minutes: 60
     defaults:
       run:

@@ -10,4 +10,4 @@
 | 6. Cabins, seats and window views | Done |
 | 7. Sound | Done |
 | 8. Productivity: full statistics, achievements, schedules | Done |
-| 9. Release | Planned |
+| 9. Release | Done, 1.0.0 |

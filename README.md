@@ -1,62 +1,89 @@
 # AeroFlow
 
-Focus sessions that feel like a flight around the world. A Windows desktop app: you name a task,
-take off, and work while the real Earth turns behind the glass, lit as it is at this moment.
+Focus sessions that feel like a flight around the world. Name a task, choose a destination and a seat, take
+off, and work while the real Earth passes your window.
 
-**Status:** early. Milestones 1 and 2 of 9 are done: the app, its design system, a reliable focus timer,
-a FlightLog, and flights with an airline, a route and a boarding pass. Aircraft models, cabins, live
-radar and sound are not built yet, and their screens say so. See [docs/PROGRESS.md](docs/PROGRESS.md).
+**[Download for Windows, macOS and Linux](https://github.com/Chakradebest/aeroflow/releases/latest)**
 
-## What works
+![The view over the wing from seat 27A, above the Alps](docs/images/seat.webp)
 
-- Countdown, custom, open-ended and Pomodoro sessions, with pause, resume, restart and early landing
-- Flights between 4,009 real airports, with 13 airlines and the aircraft they really fly, drawn on the
-  Earth as you work
-- Explore Earth: real terrain, 3D buildings, sharp aerial photos of nine countries, and maps
-- The view from the aircraft during your flight, and full screen
-- A boarding pass, and a choice between your own session length and the time the real flight takes
-- A timer that stays exact while the window is minimized, frozen or closed to the tray, and that
-  recovers after a crash
-- A 3D Earth with 8K land, sea, clouds and city lights, and day and night in the right place
-- Daily and weekly goals, streaks and a FlightLog, all stored on your computer
-- Seven themes, including your own colors, that keep text readable at any transparency
+| | |
+|---|---|
+| ![A Boeing 787-9 above the Alps](docs/images/outside.webp) | ![The observer seat in the cockpit](docs/images/cockpit.webp) |
+| ![First Class suites on the upper deck of an A380](docs/images/first-class.webp) | ![Real aircraft over Europe on the live radar](docs/images/radar.webp) |
 
-Your data stays on your computer. There is no account and no analytics. AeroFlow only goes online when
-you turn on **Online maps**; [docs/PROVIDERS.md](docs/PROVIDERS.md) says who is asked for what.
+## What it does
 
-## Run it
+**Focus.** Countdown, open-ended, Pomodoro or your own blocks, now or at a planned time. The timer stays exact
+while the window is minimized, frozen or closed to the tray, and recovers after a crash.
 
-You need Windows 11, [Node 24](https://nodejs.org), [Rust](https://rustup.rs) and the Visual Studio
-C++ build tools.
+**Flights.** 4,009 real airports, 13 airlines with the aircraft they really fly, a boarding pass, and a choice
+between your own session length and the time the real flight takes.
 
-```powershell
+**The outside.** Real terrain, 3D buildings and aerial photos below you, seen by nine cameras.
+
+**The inside.** 97 cabins with seat maps. Every seat has its own view, with the wing where it belongs. Walk
+through the cabin, or sit behind the pilots.
+
+**Sound.** 12 aircraft cabins and 10 kinds of weather and noise, with a mixer and your own mixes.
+
+**Live radar.** Real aircraft in the air right now, from [adsb.lol](https://www.adsb.lol).
+
+**Your FlightLog.** Search, calendar, statistics, export, and optional achievements.
+
+Aircraft and cabins are approximate models made for AeroFlow, and every sound is generated: there are no
+airline logos and no recordings that claim to be a certain aircraft. [ASSETS.md](ASSETS.md) has the details.
+
+## Privacy
+
+Your data stays on your computer. There is no account and no analytics. AeroFlow only goes online when you
+turn on **Online maps**; [docs/PROVIDERS.md](docs/PROVIDERS.md) says who is asked for what.
+
+## The first start
+
+AeroFlow isn't signed with a paid certificate, so your system asks once.
+
+- **Windows:** choose *More info*, then *Run anyway*
+- **macOS:** open it once, then choose *Open Anyway* in System Settings, Privacy & Security
+- **AppImage:** make the file executable
+
+A dedicated graphics card is recommended for the views in flight. On slower computers, choose *Low* under
+Settings, Earth. The timer never depends on graphics.
+
+## Build it yourself
+
+You need [Node 24](https://nodejs.org), [Rust](https://rustup.rs) and the
+[system libraries that Tauri asks for](https://tauri.app/start/prerequisites/).
+
+```
 npm install
 npm run app
 ```
 
-`npm run app:build` makes an installer in `target/release/bundle/nsis`.
-
-## Test it
+`npm run app:build` makes the installers for your system in `target/release/bundle`.
 
 | Command | Checks |
 |---|---|
-| `cargo test` | Timer, statistics, settings and storage |
-| `npm test` | Theme contrast, time display, glass and sun position |
-| `npm run app:debug`, then `npm run smoke` | The real app: windows, timers, crashes, settings |
-| `node tools/performance.mjs` | Frame rates on your computer |
+| `cargo test` | Timer, planned departures, settings and storage |
+| `npm test` | Routes, cabins, radar, sounds, statistics, contrast |
+| `npm run assets` | Models, and whether every file has an origin and a license |
+| `npm run app:debug`, then `npm run smoke` | The real app, on Windows: 19 scenarios, including crashes |
+
+GitHub builds the installers for all three systems, installs each one and starts it before a release.
 
 ## Shortcuts
 
-`Space` pauses or resumes on Active flight. `Ctrl+1` to `Ctrl+9` open screens, `Ctrl+,` opens
-Settings, `Ctrl+B` shows names in the sidebar and `F11` is fullscreen.
+`Space` pauses or resumes a flight. `Ctrl+1` to `Ctrl+9` open screens, `Ctrl+,` opens Settings, `Ctrl+B` shows
+names in the sidebar, `F11` is full screen. In the cabin: arrow keys or `W A S D` to walk, drag to look around.
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Pictures,
-models and sounds have rules of their own: [ASSETS.md](ASSETS.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). What was checked,
+and what wasn't, is in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## License
 
-The code is [MIT](LICENSE): short, well known, and compatible with everything AeroFlow builds on.
-Assets keep their own licenses, listed in [ASSETS.md](ASSETS.md). AeroFlow is not affiliated with any
-airline or aircraft manufacturer, and its flights are not real bookings.
+The code is [MIT](LICENSE): short, well known, and compatible with everything AeroFlow builds on. Assets and
+map services keep their own licenses. One of them, the satellite imagery by EOX, does **not** allow commercial
+use. AeroFlow is not affiliated with any airline or aircraft manufacturer, its flights are not real bookings,
+and its radar is not for navigation or safety.

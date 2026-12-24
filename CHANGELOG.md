@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (24 December 2026)
 
+The first public version.
+
+- Versions for macOS and Linux
 - Statistics by week and month, favorites, and optional achievements
 - FlightLog: search, filters, calendar, deleting, and export as a table or JSON
 - Departures that leave by themselves, once or on days of the week, and sessions from your own blocks

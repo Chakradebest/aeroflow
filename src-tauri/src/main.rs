@@ -163,6 +163,7 @@ fn main() {
             commands::departure_delete,
             commands::panel_show,
             commands::main_show,
+            commands::note,
             commands::open_data_folder,
             keys::keys,
             keys::key_set,
@@ -179,6 +180,14 @@ fn main() {
             }
             app.manage(Backend(Mutex::new(desk)));
             tray(handle)?;
+            // On a small screen the usual size would reach beyond its edges.
+            if let Some(window) = handle.get_webview_window("main")
+                && let (Ok(size), Ok(Some(screen))) =
+                    (window.outer_size(), window.current_monitor())
+                && (size.width > screen.size().width || size.height > screen.size().height)
+            {
+                let _ = window.maximize();
+            }
             keep_time(handle.clone());
             // If the interface never gets that far, an empty window still beats none at all.
             let late = handle.clone();

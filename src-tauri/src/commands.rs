@@ -310,6 +310,13 @@ pub fn main_show(app: AppHandle) {
     crate::show(&app);
 }
 
+/// For src/lib/journal.ts: a line in the log file from the interface.
+#[tauri::command]
+pub fn note(level: log::Level, text: String) {
+    let line: String = text.chars().take(1500).collect();
+    log::log!(target: "interface", level, "{line}");
+}
+
 /// Opens AeroFlow's folder in the file manager.
 #[tauri::command]
 pub fn open_data_folder(app: AppHandle) -> Answer<()> {

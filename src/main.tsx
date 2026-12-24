@@ -7,10 +7,12 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createRoot } from 'react-dom/client';
 import { api } from './ipc';
 import './lib/platform';
+import { keepJournal } from './lib/journal';
 import { load } from './lib/state';
 import { App } from './shell/app';
 import { Panel } from './shell/panel';
 
+keepJournal();
 const root = createRoot(document.getElementById('root') as HTMLElement);
 try {
   await load();

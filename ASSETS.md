@@ -7,7 +7,7 @@ The MIT license covers AeroFlow's code. It does not cover the files below.
 | `public/earth/day.webp`, `water.webp` | [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/), August 2004, 21600 × 10800. Scaled to 8192 × 4096 and sharpened; the water mask is derived from it | Free to use with credit: NASA Earth Observatory |
 | `public/earth/lights.webp` | [Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/), 13500 × 6750. Scaled, and reduced to the lamps alone | Free to use with credit: NASA Earth Observatory |
 | `public/earth/clouds.webp` | [8K Earth clouds](https://www.solarsystemscope.com/textures/), Solar System Scope. Converted to grayscale WebP | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| `public/earth/height.png` | `earth-topology.png` from the npm package [three-globe](https://github.com/vasturiano/three-globe) | Package is MIT. It doesn't name the picture's own origin, so this file should be replaced by NASA elevation data |
+| `public/earth/height.png` | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), zoom 4, turned into a relief map by `tools/earth_height.py` | Open data. Sources there include SRTM, GMTED2010 and ETOPO1; [credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) |
 | `src/data/airports.json` | [OurAirports](https://ourairports.com/data/), 23 December 2026. Only airports with scheduled flights and an IATA code | Public domain |
 | `src/data/airlines.ts`, `aircraft.ts` | Facts from the Wikipedia pages that each entry names, read on 23 December 2026 | Facts only; no text was copied |
 | `public/aircraft/*.glb`, `*.png` | Made for AeroFlow by `tools/blender/aircraft.py`, from published length, span, height and fuselage width. **Approximate**: the outlines and proportions follow the real type, but details don't | MIT |
@@ -28,6 +28,9 @@ To update the airports, put `airports.csv` and `countries.csv` from OurAirports 
 and run `python tools/airports.py`.
 
 ## Adding an asset
+
+Run `npm run assets` first. It checks that every file is described here, that models have a sensible size,
+form and number of faces, and that every aircraft and cabin has the parts the app looks for.
 
 An asset is accepted only when a pull request states all of these:
 

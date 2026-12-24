@@ -35,10 +35,9 @@ case "$1" in
     ready look/output.txt
     sleep 12
     screencapture -x look/home.png
-    # Ctrl and a number open the other screens. Not every machine allows this, and then there are fewer pictures.
-    for key in 2 4 7 8 10; do
-      osascript -e "tell application \"System Events\" to tell process \"aeroflow\" to click button $key of group 1 of window 1" 2> /dev/null || true
-    done
+    # These machines have no graphics card. The Earth may take its time.
+    sleep 45
+    screencapture -x look/later.png
     pgrep -l aeroflow
     pkill aeroflow
     ;;

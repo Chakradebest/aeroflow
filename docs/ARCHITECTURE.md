@@ -11,8 +11,13 @@ src                    The interface: React and TypeScript.
   flight/              Routes, stages and the flight being planned. No React.
   glass/               The lens.
   earth/               The 3D Earth. Knows nothing about sessions or React.
+  world/               The Earth up close, the aircraft in it, and the cameras.
+  aircraft/            Models, airline colors, and the hangar of the library.
+  cabin/               Seat plans, layouts, and the view from inside.
+  radar/               Live flights: one file per source, and what is done with them.
+  sound/               The synthesizer and the mixer.
   screens/, shell/     What the user sees.
-tools                  Real-app tests, performance, and Earth picture preparation.
+tools                  Real-app tests, performance, asset checks, and the generators in tools/blender.
 ```
 
 ## The timer
@@ -47,9 +52,8 @@ A flight is a story around the timer. The timer never depends on it.
 
 ### Airline data
 
-Every fleet names its source and date. Aircraft on order and freighters are left out. Where a source's
-cabin classes couldn't be read, only Economy is offered, and the screen says that the rest is
-unconfirmed. Any airline may fly any route: AeroFlow doesn't know real route networks.
+Every fleet names its source and date. Aircraft on order and freighters are left out. Seats per class come from the
+same tables, see `cabin/plans.ts`. Any airline may fly any route: AeroFlow doesn't know real route networks.
 
 ## Storage
 
@@ -78,6 +82,43 @@ The Earth starts above the user's time zone. AeroFlow never asks for a location.
 - **Cesium's debug checks** are stripped from the finished app, as in Cesium's own releases.
 - A view that doesn't move isn't drawn again.
 - **Keys** stay in Rust: the interface asks `http://google.localhost`, and `keys.rs` adds the key.
+
+## Aircraft and cabins
+
+Every model is made by a script in `tools/blender`, from published dimensions, so it can be made again.
+Blender path traces the light and bakes it into vertex colors.
+
+- **Three layers of light.** Each point of a cabin stores how much light it gets from the lamps, from the
+  windows and from the mood lighting, with all reflections. `cabin/materials.ts` mixes them, so the light can
+  change at once. Direct sunlight is live, with shadows through the real window openings.
+- **Layouts are calculated.** `cabin/layout.ts` fits the seats of a plan into the fuselage: rows, aisles,
+  doors, galleys, and where one can walk. The tests check all 97 of them.
+- **Two pictures, one eye.** three.js draws the cabin with see-through windows. The landscape behind it is
+  drawn by CesiumJS in the same frame, from the same eye: `CabinView.lead` tells `World` where to look from.
+  The aircraft outside leaves out its hull then, but keeps its wings.
+- **Paint.** Liveries only change colors in the description of a model. Shapes and files are shared.
+
+## Radar
+
+A source implements `RadarSource`. Requests go through Rust, because adsb.lol doesn't let web pages ask.
+What wasn't reported stays `undefined` up to the screen, which says so. `src-tauri/src/radar.rs` checks what
+is sent, and nothing about the user is.
+
+## Sound
+
+`sound/synth.ts` calculates every loop in a background thread, always the same way, so tests can measure it.
+`sound/mixer.ts` fades every change. The sound of a flight follows its climb and descent.
+
+## Planned departures
+
+They live in the data file, and the timer's thread in Rust starts them: a frozen or hidden window can't make
+one late. After ten minutes without anyone to start it, a departure counts as missed.
+
+## Three systems
+
+Windows shows the interface with Chromium, macOS and Linux with WebKit. `lib/platform.ts` knows which.
+WebKit can't bend what is behind an element, so liquid glass is frosted there, with the same contrast.
+Keys are kept by Windows Credential Manager, the macOS keychain or the Secret Service.
 
 ## Decisions
 

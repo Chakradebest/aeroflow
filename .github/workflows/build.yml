@@ -4,6 +4,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      system:
+        description: Only this one
+        type: choice
+        options: [all, windows, macos, linux]
 permissions:
   contents: read
 jobs:
@@ -11,13 +16,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: windows, runner: windows-latest, args: '--bundles nsis' }
-          - { name: macos, runner: macos-latest, args: '--target universal-apple-darwin --bundles app,dmg' }
-          # The oldest supported Ubuntu, so that the app also runs on older systems.
-          - { name: linux, runner: ubuntu-22.04, args: '--bundles deb,rpm,appimage' }
+        name: ${{ fromJSON(inputs.system && inputs.system != 'all' && format('["{0}"]', inputs.system) || '["windows", "macos", "linux"]') }}
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
+    # The oldest supported Ubuntu, so that the app also runs on older systems.
+    runs-on: ${{ matrix.name == 'windows' && 'windows-latest' || matrix.name == 'macos' && 'macos-latest' || 'ubuntu-22.04' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -41,11 +43,13 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: cargo test --workspace
-      - run: npx tauri build ${{ matrix.args }}
+      - run: >-
+          npx tauri build --bundles ${{ matrix.name == 'windows' && 'nsis' || matrix.name == 'linux' && 'deb,rpm,appimage'
+          || 'app,dmg --target universal-apple-darwin' }}
       - name: Collect the installers
         run: |
           mkdir -p out
-          find target -path '*release/bundle*' \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} out/ \;
+          find target -path '*release/bundle*' \( -name 'AeroFlow*-setup.exe' -o -name 'AeroFlow*.dmg' -o -name 'AeroFlow*.deb' -o -name 'AeroFlow*.rpm' -o -name 'AeroFlow*.AppImage' \) -exec cp {} out/ \;
           ls -la out
           test "$(ls out | wc -l)" -gt 0
       - name: Install it, start it and look at it

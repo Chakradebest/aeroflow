@@ -752,6 +752,13 @@ def main():
     for variant in wanted or AIRFRAMES:
         clear()
         made = make(variant)
+        # Tail planes may reach beyond the fuselage. The whole has to be as long as published.
+        long = made.dimensions.x
+        if abs(long / AIRFRAMES[variant]["l"] - 1) > 0.015:
+            bpy.context.view_layer.objects.active = made
+            made.select_set(True)
+            made.scale.x = AIRFRAMES[variant]["l"] / long
+            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
         bake(made)
         name = file_name(variant)
         bpy.ops.object.select_all(action="DESELECT")

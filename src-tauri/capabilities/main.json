@@ -22,6 +22,7 @@
     "allow-departure-delete",
     "allow-panel-show",
     "allow-main-show",
+    "allow-note",
     "allow-open-data-folder",
     "allow-keys",
     "allow-key-set",

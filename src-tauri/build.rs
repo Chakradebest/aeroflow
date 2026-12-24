@@ -19,6 +19,7 @@ fn main() {
             "departure_delete",
             "panel_show",
             "main_show",
+            "note",
             "open_data_folder",
             "keys",
             "key_set",

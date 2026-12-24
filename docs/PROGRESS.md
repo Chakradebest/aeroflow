@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026.
+Updated 24 December 2026.
 
 ## Milestone 1: foundation
 
@@ -98,6 +98,20 @@ Checked automatically, in the real app:
 
 AeroFlow doesn't block other apps or websites, and doesn't claim to.
 
+## Milestone 9: release
+
+Done by GitHub on machines of its own, for every release:
+
+- [x] Windows: the installer runs, and the installed app starts
+- [x] macOS: the disk image opens, the app's ad hoc signature is valid, it holds both Apple silicon and Intel
+      code, and it starts
+- [x] Linux: the .deb installs, the app starts, six screens were looked at; the AppImage starts too
+
+- [ ] macOS and Linux on real computers with real graphics cards, and everything beyond starting there:
+      sound, keys, tray, notifications, the small window
+- [ ] The .rpm. It is built, but not installed anywhere
+- [ ] Several monitors, and screen readers
+
 ## Known limits
 
 - Sharp photos cover the Netherlands, United States, Switzerland, Austria, Spain, France, the Czech
@@ -113,4 +127,5 @@ AeroFlow doesn't block other apps or websites, and doesn't claim to.
 - Clouds are one typical day, not today's weather.
 - The 8K pictures take about 300 MB of graphics memory, by calculation. Low quality takes far less.
 - In windows narrower than 992 px, or lower than 640 px, Home leaves out the day's figures.
-- Windows only. The app isn't signed, so Windows warns when it's installed.
+- The installers aren't signed with a paid certificate, so Windows and macOS warn at the first start.
+- On macOS and Linux, liquid glass looks frosted.

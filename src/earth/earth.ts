@@ -2,6 +2,7 @@
  * The Earth behind the interface, lit as it is right now. It knows nothing about sessions
  * or React, and nothing depends on it: without a working graphics card the app goes on.
  */
+import { note } from '../lib/journal';
 import {
   BackSide,
   BufferGeometry,
@@ -187,6 +188,9 @@ export class Earth {
       return;
     }
     if (this.gone) return;
+    const { capabilities } = this.renderer;
+    const card = this.renderer.getContext().getExtension('WEBGL_debug_renderer_info');
+    note('info', `The Earth is there. Graphics: ${card ? this.renderer.getContext().getParameter(card.UNMASKED_RENDERER_WEBGL) : 'unknown'}, pictures up to ${capabilities.maxTextureSize}`);
     globe.visible = true;
     this.stale = true;
     this.wake();

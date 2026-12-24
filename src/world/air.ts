@@ -145,7 +145,7 @@ const SETUP = /* glsl */ `    float depth = texture(depthTexture, v_textureCoord
 
     // Warm when it stands low.
     vec3 sunlight = mix(vec3(1.0, 0.58, 0.30), vec3(1.0, 0.95, 0.87), smoothstep(0.02, 0.45, high));
-    vec3 dark = vec3(0.035, 0.05, 0.09);
+    vec3 dark = vec3(0.060, 0.082, 0.140);
     vec3 skyBlue = mix(vec3(0.42, 0.56, 0.78), dark, night);
     float sunward = pow(max(mu, 0.0), 6.0);
     vec3 white = mix(mix(vec3(0.70, 0.77, 0.86), sunlight, 0.18 + sunward * 0.5), dark, night);
@@ -190,12 +190,17 @@ ${SETUP}
         float seen = 0.0;
         float forward = mix(phase(mu, 0.72), phase(mu, -0.15), 0.45) * 6.0;
         float detail = 1.0 - smoothstep(9000.0, 60000.0, from);
+        // On its way up or down an aircraft crosses the clouds. Pilots see gray then. Here the sky opens around it,
+        // since a long flight takes minutes for it, and there would be no land to look at.
+        float amid = smoothstep(LOW - 1100.0, LOW - 300.0, height) * (1.0 - smoothstep(HIGH + 300.0, HIGH + 1300.0, height));
+        float flatness = length(flat_);
+        #define SHUT(far) (amid * (0.30 + 0.70 * (1.0 - smoothstep(2500.0, 9000.0, (far) * flatness))))
         for (int i = 0; i < 128; i++) {
           if (float(i) >= count || t > to || left < 0.02) break;
           if (!near_) { coarse = max(110.0, t * grow); fine = coarse * 0.24; }
           float level = height + rise * t + t * t * (1.0 - rise * rise) / (2.0 * EARTH);
           vec3 p = vec3(drift.xy + flat_ * t, level);
-          float d = dense(p, level, detail);
+          float d = max(0.0, dense(p, level, detail) - SHUT(t));
           if (d > 0.0 && !near_) {
             // Back to where exactly it begins.
             near_ = true;
@@ -205,7 +210,7 @@ ${SETUP}
             for (int k = 0; k < 5; k++) {
               float half_ = (clear + inside) * 0.5;
               float level_ = height + rise * half_ + half_ * half_ * (1.0 - rise * rise) / (2.0 * EARTH);
-              if (dense(vec3(drift.xy + flat_ * half_, level_), level_, detail) > 0.0) inside = half_; else clear = half_;
+              if (dense(vec3(drift.xy + flat_ * half_, level_), level_, detail) > SHUT(half_)) inside = half_; else clear = half_;
             }
             t = inside;
             before = 0.0;
@@ -234,7 +239,7 @@ ${SETUP}
             lit += sunlight * pow(max(mu, 0.0), 8.0) * exp(-over * 0.006) * (1.0 - d) * 0.8;
             // The shoulder of film (ACES), so that white keeps its shape.
             lit = clamp(lit * (2.51 * lit + 0.03) / (lit * (2.43 * lit + 0.59) + 0.14), 0.0, 1.0) * 1.06;
-            lit = mix(lit, lit * vec3(0.06, 0.08, 0.13), night);
+            lit = mix(lit, lit * vec3(0.10, 0.13, 0.20), night);
             float gone = 1.0 - exp(-(d + before) * 0.5 * stride * 0.0095);
             light += left * gone * lit;
             seen += left * gone * t;
@@ -264,6 +269,51 @@ ${SETUP}
 /** Everything else, with the clouds laid in between. */
 const SHADER = /* glsl */ `${COMMON}
   uniform sampler2D cloudTexture;
+  // Lamps of the aircraft and the openings of its engines, from the eye, and how strong each is.
+  uniform vec4 lamp0, lamp1, lamp2, lamp3, lamp4, lamp5, lamp6, lamp7, lamp8, lamp9;
+  uniform vec4 trail0, trail1, trail2, trail3;
+  uniform vec3 ahead_;
+
+  // What a lamp does in a lens: a bright point, a halo, and a faint wide glare.
+  vec3 lampGlow(vec4 lamp, vec3 color, vec3 ray, float pixel) {
+    if (lamp.w <= 0.0) return vec3(0.0);
+    float far = length(lamp.xyz);
+    vec3 dir = lamp.xyz / far;
+    float off = length(ray - dir);
+    if (off > pixel * 260.0) return vec3(0.0);
+    // Hidden behind a wing or the fuselage it shows nothing.
+    vec4 at = czm_projection * vec4(czm_viewRotation * lamp.xyz, 1.0);
+    vec2 spot = at.xy / at.w * 0.5 + 0.5;
+    float deep = texture(depthTexture, clamp(spot, 0.001, 0.999)).r;
+    float here = -(czm_viewRotation * lamp.xyz).z;
+    float seen = exp2(deep * log2(reach.y - reach.x + 1.0)) - 1.0 + reach.x;
+    float free = deep >= 1.0 ? 1.0 : smoothstep(here - 2.2, here - 1.2, seen);
+    float size = pixel * 1.5 + 0.10 / far;
+    float strong = lamp.w * free;
+    float a = off / size;
+    return (color * (exp(-a * 0.42) * 0.55 + 0.050 / (1.0 + a * a * 0.010)) + mix(color, vec3(1.0), 0.75) * exp(-a * a * 0.8)) * strong;
+  }
+
+  // How much of the light a trail of ice behind one engine takes away: thin at first, wider and softer far behind.
+  float trailCover(vec4 trail, vec3 ray, float away, bool sky) {
+    if (trail.w <= 0.0) return 0.0;
+    vec3 back = -ahead_;
+    float b = dot(ray, back);
+    float bent = max(1.0 - b * b, 0.0004);
+    float d = -dot(ray, trail.xyz);
+    float e = -dot(back, trail.xyz);
+    float s = clamp((e - b * d) / bent, 0.0, 16000.0);
+    vec3 at = trail.xyz + back * s;
+    float t = max(dot(ray, at), 0.0);
+    if (!sky && t > away) return 0.0;
+    float wide = 0.75 + 0.085 * pow(s, 0.74);
+    float puff = noise2(vec2(s / (7.0 + s * 0.02), wide)) * 0.7 + noise2(vec2(s / (24.0 + s * 0.05), 9.0)) * 0.6;
+    float near2 = length(ray * t - at) / (wide * (0.78 + 0.42 * puff));
+    // Water only freezes some way behind the engine.
+    float begins = smoothstep(18.0, 70.0, s);
+    float much = exp(-near2 * near2 * 1.6) * begins * (1.0 - smoothstep(6000.0, 16000.0, s)) / sqrt(max(sqrt(bent), 0.10));
+    return (1.0 - exp(-much * (0.85 + 0.55 * puff))) * trail.w;
+  }
 
   // Smoothed, but never across the edge of something close by.
   vec4 clouds(float away) {
@@ -305,9 +355,24 @@ ${SETUP}
       vec3 zenith = mix(vec3(0.13, 0.32, 0.66), vec3(0.045, 0.14, 0.40), thin);
       vec3 blue = mix(low, middle, 1.0 - exp(-e * mix(4.5, 8.0, thin)));
       blue = mix(blue, zenith, 1.0 - exp(-e * mix(0.9, 1.7, thin)));
-      color.rgb = mix(blue, color.rgb, night);
+      // The colors of dusk lie low, and strongest where the sun went down.
+      float dusk = exp(-pow((high + 0.015) / 0.13, 2.0));
+      float side = 0.30 + 0.70 * pow(0.5 + 0.5 * dot(normalize(flat_ + 1e-5), normalize(sunFlat + 1e-5)), 2.0);
+      vec3 ember = mix(vec3(1.0, 0.52, 0.24), vec3(0.78, 0.46, 0.52), smoothstep(0.02, 0.22, e));
+      vec3 dim = mix(vec3(0.085, 0.112, 0.180), vec3(0.014, 0.022, 0.050), 1.0 - exp(-e * 3.2));
+      vec3 q = ray * 190.0;
+      vec3 cell = floor(q + 0.5);
+      float luck = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+      float star = step(0.986, luck) * smoothstep(0.30, 0.0, length(q - cell)) * (0.3 + 0.7 * fract(luck * 917.0));
+      dim += vec3(0.80, 0.87, 1.0) * star * smoothstep(0.03, 0.25, e);
+      blue = mix(blue * mix(1.0, 0.72, dusk), dim, night);
+      color.rgb = mix(blue, ember, dusk * side * exp(-e * 5.5) * 0.92);
     }
     if (!sky) {
+      // A low sun colors everything. By night only what shines by itself keeps its color.
+      color.rgb *= mix(vec3(1.0), sunlight * 1.10, (1.0 - smoothstep(0.03, 0.34, high)) * day * 0.36);
+      float shines = smoothstep(0.30, 0.62, max(color.r, max(color.g, color.b)));
+      color.rgb *= mix(vec3(1.0), vec3(1.45, 1.70, 2.15), night * (1.0 - shines));
       vec2 ground = drift.xy + flat_ * away;
       float below = height + rise * away + away * away / (2.0 * EARTH);
       // Shadows of the clouds, cast along the sunlight.
@@ -349,6 +414,27 @@ ${SETUP}
       vec4 cloud = clouds(away);
       color.rgb = color.rgb * (1.0 - cloud.a) + cloud.rgb;
     }
+    // Trails of ice behind the engines, in cold air.
+    float kept = (1.0 - trailCover(trail0, ray, away, sky)) * (1.0 - trailCover(trail1, ray, away, sky)) * (1.0 - trailCover(trail2, ray, away, sky)) * (1.0 - trailCover(trail3, ray, away, sky));
+    vec3 ice = mix(mix(vec3(0.80, 0.86, 0.94), sunlight, 0.55 + 0.3 * sunward), vec3(0.13, 0.16, 0.24), night);
+    color.rgb = mix(ice, color.rgb, kept);
+
+    // Landing lights reach the ground ahead.
+    if (!sky && night > 0.0 && lamp8.w + lamp9.w > 0.0) {
+      vec3 beam = ray * away - (lamp8.xyz + lamp9.xyz) * 0.5;
+      float long_ = length(beam);
+      float cone = smoothstep(0.90, 0.985, dot(beam / max(long_, 1.0), normalize(ahead_ - up * 0.10)));
+      color.rgb += (color.rgb * 3.2 + 0.02) * vec3(1.0, 0.95, 0.86) * cone * night / (1.0 + long_ * long_ / 9000.0) * smoothstep(12.0, 40.0, long_)
+        // Its own nose stands in front of the lamps, not in their light.
+        * (1.0 - smoothstep(0.8, 2.6, height + rise * away - floor_ - max(0.0, long_ - 55.0) * 2.0));
+    }
+    float pixel = length(dFdx(ray));
+    vec3 red = vec3(1.0, 0.07, 0.03), green = vec3(0.04, 1.0, 0.30), white2 = vec3(0.88, 0.94, 1.0);
+    color.rgb += lampGlow(lamp0, red, ray, pixel) + lampGlow(lamp1, green, ray, pixel) + lampGlow(lamp2, white2, ray, pixel)
+      + lampGlow(lamp3, white2, ray, pixel) + lampGlow(lamp4, white2, ray, pixel) + lampGlow(lamp5, white2, ray, pixel)
+      + lampGlow(lamp6, red, ray, pixel) + lampGlow(lamp7, red, ray, pixel)
+      + lampGlow(lamp8, vec3(1.0, 0.95, 0.85), ray, pixel) + lampGlow(lamp9, vec3(1.0, 0.95, 0.85), ray, pixel);
+
     // Light scattered in the lens around the sun.
     color.rgb += sunlight * day * (pow(max(mu, 0.0), 900.0) * 0.5 + pow(max(mu, 0.0), 32.0) * 0.07) * (sky ? 1.0 : 0.35);
 
@@ -371,6 +457,14 @@ ${SETUP}
     out_FragColor = vec4(clamp(color.rgb, 0.0, 1.0), color.a);
   }
 `;
+
+/** All in the directions of the Earth. The fourth number says how strong it is. */
+export interface Outside {
+  ahead: InstanceType<typeof Cartesian3>;
+  /** Left and right wing tip, tail; strobes left, right, tail; beacons above, below; landing lights left, right. */
+  lamps: InstanceType<typeof Cartesian4>[];
+  trails: InstanceType<typeof Cartesian4>[];
+}
 
 interface Frustums {
   _view?: { frustumCommandsList?: { near: number; far: number }[] };
@@ -401,6 +495,8 @@ function noise(): HTMLCanvasElement {
 
 export interface AirLook {
   night: () => number;
+  /** The aircraft's lamps and trails, seen from the eye. */
+  outside: () => Outside;
   grade: () => [number, number];
   /** How much of the sky clouds cover, from 0 to 1. */
   clouds: () => number;
@@ -477,7 +573,13 @@ export function air(scene: Scene, look: AirLook): PostProcessStageComposite {
   const all = new PostProcessStage({
     name: 'aeroflow_air',
     fragmentShader: SHADER,
-    uniforms: { ...uniforms, cloudTexture: 'aeroflow_clouds' },
+    uniforms: {
+      ...uniforms,
+      cloudTexture: 'aeroflow_clouds',
+      ahead_: () => look.outside().ahead,
+      ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`lamp${i}`, () => look.outside().lamps[i]])),
+      ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`trail${i}`, () => look.outside().trails[i]])),
+    },
   });
   return new PostProcessStageComposite({ name: 'aeroflow_sky', stages: [clouds, all], inputPreviousStageTexture: false });
 }

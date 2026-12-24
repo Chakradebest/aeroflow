@@ -5,6 +5,7 @@
 import {
   Cartesian2,
   Cartesian3,
+  Cartesian4,
   Cartographic,
   CesiumWidget,
   CreditDisplay,
@@ -19,6 +20,7 @@ import {
   GoogleMaps,
   HeadingPitchRoll,
   ImageryLayer,
+  JulianDate,
   Ion,
   Matrix4,
   Math as CesiumMath,
@@ -30,13 +32,14 @@ import {
 } from './cesium';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { subsolarPoint } from '../earth/sun';
+import { type Daytime, momentOf } from '../flight/daylight';
 import type { Eye } from '../cabin/cabin';
 import { attitudeAt } from '../flight/attitude';
 import { Path, stripFor } from '../flight/path';
 import { along as alongRoute, distanceKm, heading, statusAt } from '../flight/route';
 import type { Flight, Preferences, Tone } from '../ipc';
 import type { Theme } from '../theme/themes';
-import { air } from './air';
+import { air, type Outside } from './air';
 import { Buildings } from './buildings';
 import { type Camera, Craft, ease, type Pose } from './craft';
 import { RouteLine } from './route-line';
@@ -62,6 +65,8 @@ export interface Look {
   color: Tone;
   /** The real position of the sun, also from nearby. Otherwise it is always day down there. */
   realLight: boolean;
+  /** Which time of day it is in flight. */
+  daytime?: Daytime;
 }
 
 export interface Options {
@@ -101,6 +106,12 @@ const BUILDINGS_BELOW = 9_000;
 /** From here on up, day and night are always real. */
 const REAL_LIGHT_ABOVE = 2_500_000;
 
+const NOTHING: Outside = {
+  ahead: new Cartesian3(1, 0, 0),
+  lamps: Array.from({ length: 10 }, () => new Cartesian4()),
+  trails: Array.from({ length: 4 }, () => new Cartesian4()),
+};
+
 /** East, north and up: sunlight from the southeast, a third up the sky, as in the good hours for pictures. */
 const DOWNWARD = new Cartesian3(-0.66, 0.5, -0.5);
 
@@ -122,6 +133,10 @@ export class World {
   private line: RouteLine | undefined;
   private craft: Craft | undefined;
   private traffic: Traffic | undefined;
+  /** Where the nose points, in degrees. */
+  private nose: number | undefined;
+  /** Lamps along the streets, by night. */
+  private streets: ImageryLayer | undefined;
   private view: Camera = 'follow';
   private base: number | undefined;
   private drawn = 0;
@@ -136,6 +151,8 @@ export class World {
     private readonly tell: {
       view: (view: View) => void;
       problem: (text: string) => void;
+      /** Nothing is drawn anymore. */
+      broken: () => void;
     },
   ) {
     const usual = QUALITY[options.quality];
@@ -181,6 +198,7 @@ export class World {
     scene.postProcessStages.add(
       air(scene, {
         night: () => this.buildings.dark,
+        outside: () => (this.craft && this.view !== 'flat' ? this.craft.outside : NOTHING),
         grade: () => (this.look?.color === 'natural' ? [0, 0] : this.look?.color === 'vivid' ? [0.12, 0.22] : [0, 0.1]),
         // Only where they can be told from the map, and never between the eye and a map.
         clouds: () => (this.flight && this.look?.mode === 'satellite' && this.view !== 'flat' ? 0.42 : 0),
@@ -218,7 +236,7 @@ export class World {
     controls.maximumZoomDistance = 30_000_000;
     scene.renderError.addEventListener((_: unknown, error: unknown) => {
       console.error(error);
-      this.tell.problem('The close-up Earth stopped drawing. Open this screen again.');
+      this.tell.broken();
     });
     if (options.online) this.widget.creditDisplay.addStaticCredit(new Credit(TERRAIN_CREDIT, true));
 
@@ -255,6 +273,7 @@ export class World {
     const { scene, options } = this;
     const layers = scene.imageryLayers;
     layers.removeAll();
+    this.streets = undefined;
     const { online, theme } = options;
     const { canvas, tint, text, accent, light } = theme;
     const mapTheme = { canvas, tint, text, accent, light };
@@ -292,6 +311,13 @@ export class World {
       add(new PhotoLayer(color), vivid);
       if (roads || borders) add(new MapLayer({ style: 'lines', theme: mapTheme, lines: { roads, borders } }));
       lamps();
+      this.streets = new ImageryLayer(new MapLayer({ style: 'lamps', theme: mapTheme, lines: { roads: true, borders: false } }).provider, {
+        dayAlpha: 0, nightAlpha: 1, minimumTerrainLevel: 8,
+        // The ground is dimmed at night. Lamps aren't.
+        brightness: 6.5,
+      });
+      this.streets.show = false;
+      layers.add(this.streets);
     } else if (mode === 'map' || mode === 'minimal' || mode === 'terrain')
       add(new MapLayer({ style: mode, theme: mapTheme, lines: { roads: true, borders } }));
   }
@@ -507,13 +533,21 @@ export class World {
     if (real) {
       this.scene.light = this.sunlight;
       const up = Cartesian3.normalize(this.widget.camera.positionWC, new Cartesian3());
-      const { lon, lat } = subsolarPoint(new Date());
+      // The sun, the sky and the haze all go by this clock.
+      const at = this.pose && this.flight ? momentOf(this.look?.daytime ?? 'live', this.pose.lon, this.pose.lat, new Date()) : new Date();
+      this.widget.clock.currentTime = JulianDate.fromDate(at);
+      const { lon, lat } = subsolarPoint(at);
       const sun = Cartesian3.normalize(Cartesian3.fromDegrees(lon, lat), new Cartesian3());
       if (this.craft) Cartesian3.clone(sun, this.craft.toSun);
-      this.buildings.night = Math.max(0, Math.min(1, (0.06 - Cartesian3.dot(up, sun)) / 0.2));
+      const high = Cartesian3.dot(up, sun);
+      this.buildings.night = Math.max(0, Math.min(1, (0.03 - high) / 0.17));
+      if (this.craft) this.craft.sun = Math.max(0, Math.min(1, (high + 0.03) / 0.15));
+      if (this.streets) this.streets.show = high < 0.04 && this.view !== 'flat';
       return;
     }
     this.buildings.night = 0;
+    if (this.craft) this.craft.sun = 1;
+    if (this.streets) this.streets.show = false;
     // A bright morning wherever you are: from the southeast, halfway up.
     const frame = Transforms.eastNorthUpToFixedFrame(this.widget.camera.positionWC);
     const { direction } = this.daylight;
@@ -569,15 +603,19 @@ export class World {
     const t = now / 1000;
     const loose = Math.min(1, status.height / 60);
     const rough = 1 + 1.2 * Math.max(0, 1 - status.height / 2500);
+    // However fast a short session flies, a nose this heavy turns up and down slowly.
+    const most = 2.6 * seconds;
+    this.nose = this.nose === undefined ? pitch : this.nose + Math.max(-most, Math.min(most, pitch - this.nose));
     const pose = {
       lon, lat, height, heading,
-      pitch: pitch + (Math.sin(t * 0.31) * 0.12 + Math.sin(t * 0.83) * 0.05) * rough * loose,
+      pitch: this.nose + (Math.sin(t * 0.31) * 0.12 + Math.sin(t * 0.83) * 0.05) * rough * loose,
       roll: bank + (Math.sin(t * 0.23) * 0.45 + Math.sin(t * 0.61) * 0.2) * rough * loose,
     };
     this.pose = { ...pose, above: status.height, below, base: this.base, flown: status.flownKm };
     if (this.craft) {
       this.craft.ground = below ?? this.base;
       this.craft.low = status.height;
+      this.craft.high = height;
       this.craft.landReady = this.scene.globe.tilesLoaded;
       this.craft.rising = along < 0.5;
     }

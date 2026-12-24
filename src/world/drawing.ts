@@ -79,9 +79,9 @@ const spaceTiles = new Cache<ImageBitmap | undefined>(320, async (key) => {
  * elsewhere. `source` says whose photo it is.
  */
 export async function photo(x: number, y: number, z: number, tone: Tone): Promise<{ picture: ImageBitmap; source: string }> {
+  // Asked for together with the photo, so that it costs no time of its own.
+  const water = z >= 7 ? waterMap(x, y, z) : undefined;
   const found = await bestAerial(x, y, z);
-  if (found && found.share === 1 && !(found.picture instanceof OffscreenCanvas))
-    return { picture: await finished(toned(found.picture, tone)), source: found.source.id };
   const made = canvas(256);
   const pen = paper(made);
   pen.imageSmoothingQuality = 'high';
@@ -102,7 +102,43 @@ export async function photo(x: number, y: number, z: number, tone: Tone): Promis
     }
   }
   if (found) lay(found.picture, found.share);
+  if (water) await deepWater(pen, x, y, z, water);
   return { picture: await finished(toned(made, tone)), source: found?.source.id ?? SENTINEL.id };
+}
+
+/** The piece of the map that tells where water is. One serves 64 photos, and a slow one isn't waited for long. */
+function waterMap(x: number, y: number, z: number) {
+  const level = Math.max(0, Math.min(z - 3, FINEST));
+  const share = 2 ** (z - level);
+  const tile = vectorTile(level, Math.floor(x / share), Math.floor(y / share)).catch(() => undefined);
+  return { level, tile: Promise.race([tile, new Promise<undefined>((done) => setTimeout(() => done(undefined), 2500))]) };
+}
+
+/**
+ * Lakes and canals are murky green or white with glare in photos, another one in every flight of the camera. Here they
+ * all get the color of deep water, and the shine is added live. Where they are comes from the map.
+ */
+async function deepWater(pen: OffscreenCanvasRenderingContext2D, x: number, y: number, z: number, map: ReturnType<typeof waterMap>) {
+  const { level, tile: coming } = map;
+  const share = 2 ** (z - level);
+  const tile = await coming;
+  const layer = tile?.layers.water;
+  if (!layer) return;
+  const scale = (256 * share) / layer.extent;
+  const [ox, oy] = [(x % share) * 256, (y % share) * 256];
+  const path = new Path2D();
+  for (let i = 0; i < layer.length; i++) {
+    const feature = layer.feature(i);
+    if (feature.type !== 3) continue;
+    for (const ring of feature.loadGeometry()) {
+      ring.forEach((point, n) => (n ? path.lineTo(point.x * scale - ox, point.y * scale - oy) : path.moveTo(point.x * scale - ox, point.y * scale - oy)));
+      path.closePath();
+    }
+  }
+  pen.fillStyle = 'rgb(22 50 76 / 0.86)';
+  pen.filter = 'blur(0.7px)';
+  pen.fill(path, 'evenodd');
+  pen.filter = 'none';
 }
 
 /** Loads what a square will need, before it is seen. */
@@ -181,7 +217,7 @@ export interface MapTheme {
   light: boolean;
 }
 
-export type MapStyle = 'map' | 'minimal' | 'terrain' | 'lines';
+export type MapStyle = 'map' | 'minimal' | 'terrain' | 'lines' | 'lamps';
 
 /** What may be drawn over photos. */
 export interface Lines {
@@ -244,14 +280,14 @@ export async function map(x: number, y: number, level: number, { style, theme, l
     const pen = paper(made);
     const colors = colorsOf(style, theme);
     if (style === 'terrain') await relief(pen, x, y, level, size);
-    else if (style !== 'lines') {
+    else if (style !== 'lines' && style !== 'lamps') {
       pen.fillStyle = colors.land;
       pen.fillRect(0, 0, size, size);
     }
     const tile = await vectorTile(z, tx, ty);
     if (!tile) return finished(made);
 
-    const trace = (name: string, wanted?: (properties: Record<string, unknown>) => boolean) => {
+    const trace = (name: string, wanted?: (properties: Record<string, unknown>) => boolean, type?: number) => {
       const layer = tile.layers[name];
       const path = new Path2D();
       if (!layer) return path;
@@ -259,7 +295,7 @@ export async function map(x: number, y: number, level: number, { style, theme, l
       const [ox, oy] = [(x - tx * share) * size, (y - ty * share) * size];
       for (let i = 0; i < layer.length; i++) {
         const feature = layer.feature(i);
-        if (feature.type === 1 || (wanted && !wanted(feature.properties))) continue;
+        if (feature.type === 1 || (type && feature.type !== type) || (wanted && !wanted(feature.properties))) continue;
         for (const line of feature.loadGeometry()) {
           line.forEach((point, n) => {
             const [px, py] = [point.x * scale - ox, point.y * scale - oy];
@@ -287,6 +323,12 @@ export async function map(x: number, y: number, level: number, { style, theme, l
     pen.lineJoin = 'round';
     pen.lineCap = 'round';
 
+    if (style === 'lamps') {
+      streetLamps(pen, level, (...wanted) => trace('transportation', (p) => wanted.includes(String(p.class))), trace('landuse', (p) => p.class === 'residential' || p.class === 'commercial'));
+      const meter = (size * 2 ** level) / (40_075_016 * Math.cos((fromTile(x, y + 0.5, level).lat * Math.PI) / 180));
+      if (level > 12) runwayLamps(pen, meter, (what) => trace('aeroway', (p) => p.class === what, 2));
+      return finished(made);
+    }
     const kind = (...wanted: string[]) => (p: Record<string, unknown>) => wanted.includes(String(p.class));
     fill(colors.town, 'landuse', kind('residential', 'commercial', 'industrial', 'suburb'));
     fill(colors.green, 'landcover', kind('wood', 'grass', 'forest', 'park'));
@@ -319,6 +361,61 @@ export async function map(x: number, y: number, level: number, { style, theme, l
     const region = (p: Record<string, unknown>) => p.admin_level === 4 && !p.maritime;
     if (z > 3) stroke(trace('boundary', region), colors.border, 1, [4, 5]);
     return finished(made);
+}
+
+/** Towns at night, as seen from an aircraft: lamps along the real streets, and a faint glow over the houses. */
+function streetLamps(pen: OffscreenCanvasRenderingContext2D, level: number, roads: (...kinds: string[]) => Path2D, towns: Path2D) {
+  pen.fillStyle = `rgb(255 176 96 / ${level > 12 ? 0.022 : 0.10})`;
+  pen.filter = `blur(${level > 12 ? 6 : 3}px)`;
+  pen.fill(towns, 'evenodd');
+  const [small, large, huge] = [roads('minor', 'tertiary'), roads('secondary', 'primary'), roads('motorway', 'trunk')];
+  const grow = Math.max(1, 2 ** (level - 15));
+  const line = (path: Path2D, color: string, width: number, blur: number, dash: number[] = []) => {
+    pen.filter = blur ? `blur(${blur}px)` : 'none';
+    pen.strokeStyle = color;
+    pen.lineWidth = width;
+    pen.setLineDash(dash);
+    pen.stroke(path);
+  };
+  // The light on the street.
+  if (level > 11) line(small, 'rgb(255 168 84 / 0.30)', 5 * grow, 3 * grow);
+  line(large, 'rgb(255 176 92 / 0.45)', (level > 11 ? 7 : 3.2) * grow, (level > 11 ? 3 : 1.6) * grow);
+  if (level > 8) line(huge, 'rgb(255 196 128 / 0.42)', (level > 11 ? 7 : 3) * grow, (level > 11 ? 2.5 : 1.4) * grow);
+  // The lamps themselves, one by one from close by.
+  const apart = (level > 14 ? 26 : 11) * grow;
+  if (level > 12) line(small, 'rgb(255 214 156 / 0.8)', 2 * grow, 0.6, [0.1, apart]);
+  if (level > 9) line(large, 'rgb(255 222 170 / 0.95)', 2.2 * grow, 0.6, [0.1, apart * 0.8]);
+  pen.filter = 'none';
+}
+
+/** White lamps along both edges of a runway, every 60 meters, a line down its middle, and green ones on the taxiways. */
+function runwayLamps(pen: OffscreenCanvasRenderingContext2D, meter: number, ways: (what: string) => Path2D) {
+  const lamp = Math.max(1.4, 0.6 * meter);
+  const both = new OffscreenCanvas(pen.canvas.width, pen.canvas.height);
+  const own = both.getContext('2d') as OffscreenCanvasRenderingContext2D;
+  const runway = ways('runway');
+  const dots = (on: OffscreenCanvasRenderingContext2D, path: Path2D, color: string, width: number, every: number) => {
+    on.strokeStyle = color;
+    on.lineWidth = width;
+    on.setLineDash([lamp, Math.max(lamp * 1.5, every * meter - lamp)]);
+    on.stroke(path);
+  };
+  own.lineCap = 'butt';
+  dots(own, runway, 'rgb(255 246 226)', 48 * meter + lamp * 2, 60);
+  own.globalCompositeOperation = 'destination-out';
+  own.setLineDash([]);
+  own.lineWidth = 48 * meter;
+  own.stroke(runway);
+  own.globalCompositeOperation = 'source-over';
+  dots(own, runway, 'rgb(255 246 226 / 0.75)', lamp, 30);
+  dots(own, ways('taxiway'), 'rgb(70 255 150 / 0.55)', lamp, 30);
+  pen.globalAlpha = 0.45;
+  pen.filter = `blur(${lamp}px)`;
+  pen.drawImage(both, 0, 0);
+  pen.globalAlpha = 0.8;
+  pen.filter = 'none';
+  pen.drawImage(both, 0, 0);
+  pen.globalAlpha = 1;
 }
 
 /** Colors by height, in meters. */

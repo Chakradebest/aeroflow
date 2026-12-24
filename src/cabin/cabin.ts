@@ -6,6 +6,7 @@ import {
   ACESFilmicToneMapping,
   BackSide,
   Box3,
+  BufferAttribute,
   type BufferGeometry,
   Color,
   CubeCamera,
@@ -14,6 +15,7 @@ import {
   HalfFloatType,
   InstancedBufferAttribute,
   InstancedMesh,
+  MathUtils,
   Matrix4,
   Mesh,
   type MeshStandardMaterial,
@@ -24,6 +26,8 @@ import {
   Scene,
   ShaderMaterial,
   SphereGeometry,
+  type Texture,
+  TextureLoader,
   Vector2,
   Vector3,
   WebGLCubeRenderTarget,
@@ -36,7 +40,7 @@ import type { Preferences } from '../ipc';
 import { deckOf, eyesIn, flightDeck } from './deck';
 import { cockpitDisplays, type Display, type Facts, seatScreen } from './displays';
 import { type Deck, eyeOf, type Layout, layoutOf, type Seat, type ShellName, step } from './layout';
-import { colorsOf, type Mood, MOODS, type ShadeKind } from './look';
+import { colorsOf, type Mood, MOODS, moodUnder, SUN_IN, type ShadeKind } from './look';
 import { type Light, type Materials, materialsFor } from './materials';
 import { blockShape, lining, topOf } from './room';
 import SHELLS from './shells.json';
@@ -67,7 +71,23 @@ const QUALITY = {
 } as const;
 
 const files = new Map<string, Promise<Map<string, Shape>>>();
-/** The parts in a file, by name. Colors hold baked light, so they are renamed to what they are. */
+const lights = new Map<string, Promise<Texture>>();
+/** The light in a cabin or on its seats, as Blender worked it out. */
+function lightOf(file: string): Promise<Texture> {
+  const known = lights.get(file);
+  if (known) return known;
+  const made = new TextureLoader().loadAsync(`/cabin/${file}-light.webp`).then((texture) => {
+    // As models in this format expect.
+    texture.flipY = false;
+    texture.anisotropy = 8;
+    return texture;
+  });
+  made.catch(() => lights.delete(file));
+  lights.set(file, made);
+  return made;
+}
+
+/** The parts in a file, by name. Each point is told where its light is kept: in the picture of the shell or of the seats. */
 function parts(file: string): Promise<Map<string, Shape>> {
   const known = files.get(file);
   if (known) return known;
@@ -80,9 +100,11 @@ function parts(file: string): Promise<Map<string, Shape>> {
         if (!(part instanceof Mesh)) return;
         const geometry = part.geometry as BufferGeometry;
         geometry.applyMatrix4(part.matrixWorld);
-        const color = geometry.getAttribute('color');
-        if (color) geometry.setAttribute('baked', color);
-        geometry.deleteAttribute('color');
+        const spots = geometry.getAttribute('uv1');
+        const kept = new Float32Array(spots.count * 3);
+        for (let i = 0; i < spots.count; i++) kept.set([spots.getX(i), spots.getY(i), file === 'seats' ? 3 : 2], i * 3);
+        geometry.setAttribute('baked', new BufferAttribute(kept, 3));
+        geometry.deleteAttribute('uv1');
         shape.push({ geometry, name: (part.material as MeshStandardMaterial).name.replace(/\.\d+$/, '') });
       });
       found.set(top.name, shape);
@@ -138,6 +160,7 @@ export class CabinView {
   private readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
   private readonly light: Light = {
     lampLight: { value: new Color() }, dayLight: { value: new Color() }, moodLight: { value: new Color() },
+    shellLight: { value: null }, seatLight: { value: null },
   };
   private readonly quality;
   private readonly seatDisplay = seatScreen();
@@ -217,10 +240,10 @@ export class CabinView {
         side: BackSide,
         depthWrite: false,
         toneMapped: false,
-        uniforms: { sun: { value: this.sunFrom } },
+        uniforms: { sun: { value: this.sunFrom }, day: { value: 1 }, low: { value: 0 } },
         vertexShader: 'varying vec3 v; void main() { v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         // Above an endless layer of cloud, as seen from cruising height.
-        fragmentShader: `varying vec3 v; uniform vec3 sun;
+        fragmentShader: `varying vec3 v; uniform vec3 sun; uniform float day, low;
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -233,7 +256,10 @@ export class CabinView {
               vec3 cloud = mix(vec3(0.60, 0.68, 0.79), vec3(1.0, 0.99, 0.97), smoothstep(0.25, 0.75, n));
               c = mix(c, cloud, smoothstep(0.012, 0.14, -d.y));
             }
-            c += vec3(1.0, 0.9, 0.7) * (pow(max(0.0, dot(d, sun)), 900.0) * 2.0 + pow(max(0.0, dot(d, sun)), 12.0) * 0.12);
+            c = mix(c, c * vec3(1.05, 0.80, 0.66), low * 0.8);
+            c = mix(c, mix(vec3(1.0, 0.50, 0.22), vec3(0.62, 0.38, 0.48), smoothstep(0.0, 0.3, d.y)), low * exp(-abs(d.y) * 7.0) * 0.8);
+            c = mix(vec3(0.010, 0.016, 0.036) + c * 0.03, c, day);
+            c += day * vec3(1.0, 0.9, 0.7) * (pow(max(0.0, dot(d, sun)), 900.0) * 2.0 + pow(max(0.0, dot(d, sun)), 12.0) * 0.12);
             gl_FragColor = vec4(c, 1.0);
             #include <colorspace_fragment>
           }`,
@@ -343,7 +369,7 @@ export class CabinView {
   private async cabin(airline: string, layout: Layout, index: number) {
     const deck = layout.decks[index];
     if (!deck) throw new Error('There is no such deck');
-    const [shell, seats] = await Promise.all([parts(deck.shell), parts('seats')]);
+    const [shell, seats, inShell, inSeats] = await Promise.all([parts(deck.shell), parts('seats'), lightOf(deck.shell), lightOf('seats')]);
     const colors = colorsOf(airline);
     const materials = materialsFor(colors, this.light, { screen: this.seatDisplay.texture });
     const group = new Group();
@@ -384,6 +410,7 @@ export class CabinView {
     const above = new Mesh(lining(deck.shell, deck.front, deck.back), materials('roof'));
     above.castShadow = true;
     group.add(above);
+    const headers = new Set<string>();
     for (const block of deck.blocks) {
       const top = block.kind === 'end' ? height + 0.05 : topOf(block.kind, deck.shell);
       const mesh = new Mesh(blockShape(deck.shell, block, top), materials(block.kind === 'divider' ? 'hard' : 'bin'));
@@ -391,6 +418,16 @@ export class CabinView {
       mesh.geometry.userData.own = true;
       group.add(mesh);
       this.furnish(group, block, seats, materials, deck.shell);
+      // Over the aisles beside a kitchen or a lavatory the ceiling is lower.
+      if (block.kind === 'galley' || block.kind === 'lavatory') {
+        const key = `${block.x0.toFixed(1)} ${block.x1.toFixed(1)}`;
+        if (headers.has(key)) continue;
+        headers.add(key);
+        const over = new Mesh(blockShape(deck.shell, { ...block, y0: -9, y1: 9 }, height + 0.12, Math.min(2.04, height - 0.12)), materials('roof'));
+        over.castShadow = over.receiveShadow = true;
+        over.geometry.userData.own = true;
+        group.add(over);
+      }
     }
 
     // Seats in groups of four rows. Far away, simpler ones do.
@@ -424,6 +461,8 @@ export class CabinView {
       chunks.push({ near, far, x: some.reduce((sum, { x }) => sum + x, 0) / some.length });
     }
     const ready = () => {
+      this.light.shellLight.value = inShell;
+      this.light.seatLight.value = inSeats;
       this.materials = materials;
       this.accent = new Color(colors.accent);
       this.chunks = chunks;
@@ -664,7 +703,8 @@ export class CabinView {
   }
 
   private lightUp(facts: Facts, seconds: number) {
-    const wish = MOODS[this.mood];
+    const sun = facts.sun ?? SUN_IN[this.mood];
+    const wish = MOODS[facts.sun ? moodUnder(sun.height) : this.mood];
     const share = 1 - Math.exp(-seconds * 2.5);
     this.lamps.lamps += (wish.lamps - this.lamps.lamps) * share;
     this.lamps.mood += (wish.mood - this.lamps.mood) * share;
@@ -677,23 +717,28 @@ export class CabinView {
     }
     const open = this.place?.kind === 'cockpit' ? 1 : 1 - this.daylightKept();
     this.light.lampLight.value.copy(this.lamps.lamp).multiplyScalar(this.lamps.lamps);
-    this.light.dayLight.value.set('#dbe8ff').multiplyScalar(0.40 * open);
+    const day = MathUtils.smoothstep(sun.height, -9, 14);
+    const low = 1 - MathUtils.smoothstep(sun.height, 2, 22);
+    this.light.dayLight.value.set('#dbe8ff').lerp(new Color('#ffbd86'), low * 0.6).multiplyScalar((0.006 + 0.40 * day) * open);
+    (this.sky.material.uniforms.day as { value: number }).value = day;
+    (this.sky.material.uniforms.low as { value: number }).value = low;
     this.light.moodLight.value.copy(this.accent).multiplyScalar(this.lamps.mood);
     const glow = this.materials?.('glow');
     const accent = this.materials?.('accent');
     if (glow) glow.emissive.copy(this.lamps.lamp).multiplyScalar(0.25 + this.lamps.lamps * 1.3).add(this.accent.clone().multiplyScalar(this.lamps.mood * 0.5));
     // Closed blinds are thin, and glow with the light behind them.
     const blind = this.materials?.('shade');
-    if (blind) blind.emissive.set('#ffe6c4').multiplyScalar(this.closed.kind === 'sheer' ? 0.62 - 0.5 * Math.max(0, this.closed.now * 2 - 1) : 0.2);
+    if (blind) blind.emissive.set('#ffe6c4').multiplyScalar((this.closed.kind === 'sheer' ? 0.62 - 0.5 * Math.max(0, this.closed.now * 2 - 1) : 0.2) * (0.02 + 0.98 * day));
     if (accent) accent.emissive.copy(this.accent).multiplyScalar(0.35 + this.lamps.mood * 0.9);
     for (const name of Object.keys(this.displays)) {
       const material = this.materials?.(name);
       if (material) material.emissiveIntensity = 0.95 * this.lamps.screens;
     }
 
-    // The sun stands in the southeast, as over the landscape, while the aircraft turns under it.
+    // The same sun as over the landscape, while the aircraft turns under it.
     const rad = Math.PI / 180;
-    const [east, north, up] = [0.66, -0.5, 0.5];
+    const flat = Math.cos(sun.height * rad);
+    const [east, north, up] = [Math.sin(sun.direction * rad) * flat, Math.cos(sun.direction * rad) * flat, Math.sin(sun.height * rad)];
     const [c, s] = [Math.cos(facts.heading * rad), Math.sin(facts.heading * rad)];
     const from = new Vector3(east * s + north * c, up, east * c - north * s).normalize();
     from.applyAxisAngle(new Vector3(0, 0, 1), -facts.pitch * rad).applyAxisAngle(new Vector3(1, 0, 0), -facts.roll * rad);
@@ -707,7 +752,8 @@ export class CabinView {
       this.renderer.shadowMap.needsUpdate = true;
     }
     // Without shadows it would shine through the roof.
-    this.sun.intensity = this.quality.shadow ? 7.5 : 0;
+    this.sun.intensity = this.quality.shadow ? 7.5 * MathUtils.smoothstep(sun.height, -1.5, 14) : 0;
+    this.sun.color.set('#fff4e2').lerp(new Color('#ff9a52'), low * 0.8);
   }
 
   private showDisplays(facts: Facts, now: number) {

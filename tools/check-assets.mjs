@@ -1,5 +1,5 @@
 /** Checks every file in public/ before it is accepted: `npm run assets`. ASSETS.md says what is asked of one. */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, existsSync, readFileSync, statSync } from 'node:fs';
 
 const problems = [];
 const wrong = (file, text) => problems.push(`${file}: ${text}`);
@@ -56,9 +56,10 @@ function model(path, { most, faces, materials = [], nodes = [], light }) {
   for (const mesh of gltf.meshes ?? []) {
     const count = triangles(gltf, mesh);
     if (count > faces) wrong(path, `"${mesh.name}" has ${Math.round(count)} triangles, more than ${faces}`);
-    if (light && mesh.primitives.some(({ attributes }) => attributes.COLOR_0 === undefined))
-      wrong(path, `"${mesh.name}" has no baked light in its vertex colors`);
+    if (light && mesh.primitives.some(({ attributes }) => attributes.TEXCOORD_1 === undefined))
+      wrong(path, `"${mesh.name}" doesn't say where its baked light is`);
   }
+  if (light && !existsSync(path.replace('.glb', '-light.webp'))) wrong(path, 'has no picture of its baked light');
   return gltf;
 }
 
@@ -104,6 +105,10 @@ for (const name of known.keys())
 const shells = JSON.parse(readFileSync('src/cabin/shells.json', 'utf8'));
 for (const file of readdirSync('public/cabin')) {
   describe('cabin', file);
+  if (!file.startsWith('deck-') && file.endsWith('-light.webp')) {
+    if (!existsSync(`public/cabin/${file.replace('-light.webp', '.glb')}`)) wrong(`public/cabin/${file}`, 'belongs to no cabin');
+    continue;
+  }
   const path = `public/cabin/${file}`;
   const name = file.replace('.glb', '');
   const shell = shells[name];
@@ -119,12 +124,12 @@ for (const file of readdirSync('public/cabin')) {
   }
   else if (name === 'seats')
     model(path, {
-      most: 6, faces: 40_000, light: true,
+      most: 6, faces: 52_000, light: true,
       nodes: ['economy', 'recliner', 'shellseat', 'pod', 'suite'].flatMap((seat) => [seat, `${seat}_far`]).concat('arm', 'galley', 'lavatory'),
     });
   else if (!shell) wrong(path, 'is not in src/cabin/shells.json');
   else
-    model(path, { most: 1, faces: 12_000, light: true, nodes: ['window', 'plain', 'door', 'floor', 'roof', 'shade', ...(shell.twin ? ['bins'] : [])] });
+    model(path, { most: 1, faces: 24_000, light: true, nodes: ['window', 'plain', 'door', 'floor', 'roof', 'shade', ...(shell.twin ? ['bins'] : [])] });
 }
 for (const file of readdirSync('public/earth')) describe('earth', file);
 

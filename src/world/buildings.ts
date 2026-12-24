@@ -199,10 +199,16 @@ const MATERIAL = `
 /** The same hues as in drawing.ts. */
 const TINTS: Partial<Record<Tone, InstanceType<typeof Color>>> = { mono: new Color(1, 1, 1, 1), midnight: new Color(0.5, 0.72, 1.35, 1), vintage: new Color(1.18, 1, 0.74, 1) };
 
+interface Photo {
+  destroy: () => void;
+  isDestroyed: () => boolean;
+}
 interface Square {
   primitive: Primitive;
   material: Material;
-  photo?: { destroy: () => void } | undefined;
+  photo?: Photo | undefined;
+  /** The one before it, until Cesium has let go of it. */
+  before?: Photo | undefined;
   /** Level of the photo tiles it was made from. 0 without a photo. */
   level: number;
 }
@@ -260,7 +266,7 @@ export class Buildings {
 
   private remove(square: Square) {
     this.scene.primitives.remove(square.primitive);
-    square.photo?.destroy();
+    for (const photo of [square.photo, square.before]) if (photo && !photo.isDestroyed()) photo.destroy();
   }
 
   get count() {
@@ -333,8 +339,9 @@ export class Buildings {
     const uniforms = square.material.uniforms as { photo: unknown; known: number };
     uniforms.photo = texture;
     uniforms.known = 1;
-    square.photo?.destroy();
-    square.photo = texture;
+    // Cesium itself destroys the photo that was there, at the next frame. Done twice, it would stop drawing for good.
+    square.before = square.photo;
+    square.photo = texture as unknown as Photo;
   }
 
   private async build(tile: Tile): Promise<Square | undefined> {

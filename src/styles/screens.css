@@ -1311,6 +1311,9 @@ select.field optgroup {
   border-radius: 999px;
   padding-inline: 1.125rem;
 }
+.view-choice.daytime {
+  min-width: 8.5rem;
+}
 
 .radar-panel {
   width: 23rem;

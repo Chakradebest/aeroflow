@@ -4,6 +4,7 @@ import type { Flight, Session } from '../ipc';
 import { current, usePreferences } from '../lib/state';
 import { elapsedMs } from '../lib/time';
 import { attitudeAt } from '../flight/attitude';
+import { momentOf } from '../flight/daylight';
 import { statusAt } from '../flight/route';
 import { wayOf } from '../flight/way';
 import { aircraftNamed } from '../data/aircraft';
@@ -11,6 +12,7 @@ import { motionOf } from '../theme/themes';
 import type { World } from '../world/world';
 import type { CabinView, Place } from './cabin';
 import type { Facts } from './displays';
+import { sunAt } from './seat-facts';
 import type { Seat } from './layout';
 import { colorsOf, type Mood, shadeKind } from './look';
 
@@ -36,7 +38,7 @@ function factsOf(airline: string, flying: { flight: Flight; session: Session } |
     from: flight.from.code, to: goalOf(flight).code, fromCity: flight.from.city, toCity: goalOf(flight).city,
     share, leftKm: Math.round(status.leftKm), left: total === null ? undefined : total - gone, paused: session.pausedAt !== null,
     altitude: status.altitude, speed: Math.round(cruise * (0.35 + 0.65 * Math.min(1, status.altitude / 9000))),
-    heading: status.heading, climb, accent, roll: sway.roll * Math.min(1, status.height / 400), pitch,
+    heading: status.heading, climb, sun: sunAt(momentOf(current().preferences.daytime, status.position.lon, status.position.lat, new Date()), status.position.lat, status.position.lon), accent, roll: sway.roll * Math.min(1, status.height / 400), pitch,
   };
 }
 

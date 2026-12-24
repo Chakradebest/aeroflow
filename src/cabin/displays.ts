@@ -18,6 +18,8 @@ export interface Facts {
   roll: number;
   climb: number;
   accent: string;
+  /** Where the sun stands, in degrees: above the horizon, and from north by east. Not known in a cabin on the ground. */
+  sun?: { height: number; direction: number };
 }
 
 type Pen = CanvasRenderingContext2D;

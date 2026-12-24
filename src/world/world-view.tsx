@@ -42,6 +42,8 @@ export function WorldView({
   const place = useRef<HTMLDivElement>(null);
   const credits = useRef<HTMLDivElement>(null);
   const [world, setWorld] = useState<World | null>(null);
+  const round = useRef(0);
+  const [again, setAgain] = useState(0);
   useImperativeHandle(ref, () => world as World, [world]);
   const preferences = usePreferences();
   const { online, earthQuality, frameRate, renderScale, shadows, smoothEdges } = preferences;
@@ -79,6 +81,12 @@ export function WorldView({
               latest.current.onView?.(view);
             },
             problem: (text) => latest.current.onProblem?.(text),
+            broken: () => {
+              // A new one goes on where this one stopped. If that doesn't help, it says so.
+              if (gone) return;
+              if (round.current < 3) setAgain(++round.current);
+              else latest.current.onProblem?.('The close-up Earth stopped drawing. Open this screen again.');
+            },
           },
         );
         if (!latest.current.flight) made.stand((remember && last) || latest.current.start);
@@ -95,7 +103,7 @@ export function WorldView({
       setWorld(null);
       made?.destroy();
     };
-  }, [online, google, cesium, earthQuality, frameRate, renderScale, shadows, smoothEdges, theme]);
+  }, [online, google, cesium, earthQuality, frameRate, renderScale, shadows, smoothEdges, theme, again]);
 
   useEffect(() => world?.show(look), [world, look]);
 

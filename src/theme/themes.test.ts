@@ -52,6 +52,7 @@ const usual: Preferences = {
   crew: true,
   icon: 'window',
   mapMode: 'satellite',
+  daytime: 'live',
   mapColor: 'vivid',
   earthColor: 'natural',
   mapNames: true,

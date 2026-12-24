@@ -22,11 +22,11 @@ type Way = Place['kind'];
 /** Light and blinds stay as they were chosen, in the cabin and in flight. */
 export const comfort: { mood: Mood; shades: number } = { mood: 'day', shades: 0 };
 
-export function Comfort({ aircraft, cabin, onChange }: { aircraft: string; cabin?: Cabin | undefined; onChange: () => void }) {
+export function Comfort({ aircraft, cabin, flying, onChange }: { aircraft: string; cabin?: Cabin | undefined; /** Its light goes with the sun then. */ flying?: boolean; onChange: () => void }) {
   const { label, steps } = SHADES[shadeKind(aircraft, cabin)];
   return (
     <>
-      <Segmented
+      {!flying && <Segmented
         label="Cabin light"
         value={comfort.mood}
         options={(Object.keys(MOODS) as Mood[]).map((value) => ({ value, label: MOODS[value].label }))}
@@ -34,7 +34,7 @@ export function Comfort({ aircraft, cabin, onChange }: { aircraft: string; cabin
           comfort.mood = mood;
           onChange();
         }}
-      />
+      />}
       <div className="comfort-shades">
         {label}
         <Segmented

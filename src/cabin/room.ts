@@ -5,12 +5,14 @@ import { type Block, type ShellName, wallAt } from './layout';
 
 /**
  * An upright block with rounded corners. On the outside it follows the wall. Seen from a height map: rings of
- * points from the floor to `top`.
+ * points from the floor, or from `foot`, to `top`.
  */
-export function blockShape(shell: ShellName, { x0, x1, y0, y1 }: Block, top: number): BufferGeometry {
+export function blockShape(shell: ShellName, { x0, x1, y0, y1 }: Block, top: number, foot = 0): BufferGeometry {
   const edge = wallAt(shell, 0.6);
   const r = Math.min(0.035, (x1 - x0) / 2.2);
-  const heights = [0, 0.05, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4].filter((z) => z < top - 0.04).concat(top);
+  const heights = [0.05, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4].filter((z) => z > foot + 0.04 && z < top - 0.04);
+  heights.unshift(foot);
+  heights.push(top);
   const corner = [0, 0.4, 0.8, 1.2, Math.PI / 2];
   const points: number[] = [];
   const baked: number[] = [];
@@ -52,6 +54,15 @@ export function blockShape(shell: ShellName, { x0, x1, y0, y1 }: Block, top: num
     uv.push(x, y);
   }
   for (let i = 1; i < count - 1; i++) faces.push(lid, lid + i, lid + i + 1);
+  if (foot) {
+    const under = points.length / 3;
+    for (const [x, y] of ring(foot)) {
+      points.push(x, foot, -y);
+      baked.push(...light(foot));
+      uv.push(x, y);
+    }
+    for (let i = 1; i < count - 1; i++) faces.push(under, under + i + 1, under + i);
+  }
   const made = new BufferGeometry();
   made.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
   made.setAttribute('baked', new BufferAttribute(new Float32Array(baked), 3));

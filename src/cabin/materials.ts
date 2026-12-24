@@ -1,7 +1,7 @@
 /**
- * Materials that are lit by what Blender worked out. Every point of a model carries three numbers: how much
+ * Materials that are lit by what Blender worked out. Every spot of a model has three numbers in a picture: how much
  * light it gets from the cabin's lamps, from the windows, and from the mood lighting, each path traced with
- * all its reflections. The shader mixes them, so the light can change without working it out again. Direct
+ * all its reflections. Shapes that are made here have them at their corners instead. The shader mixes them, so the light can change without working it out again. Direct
  * sunlight is added live, with shadows, because it moves.
  */
 import {
@@ -21,6 +21,9 @@ export interface Light {
   lampLight: { value: Color };
   dayLight: { value: Color };
   moodLight: { value: Color };
+  /** Where the light of the shell and of the seats is kept. */
+  shellLight: { value: Texture | null };
+  seatLight: { value: Texture | null };
 }
 
 /** What "1" stands for in each layer. As SCALES in tools/blender/solid.py. */
@@ -30,17 +33,26 @@ function lit(material: MeshStandardMaterial, light: Light): MeshStandardMaterial
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, light);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 baked;\n#ifdef USE_INSTANCING\nattribute float daylight;\n#endif\nvarying vec3 vBaked;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 baked;\n#ifdef USE_INSTANCING\nattribute float daylight;\n#endif\nvarying vec3 vBaked;\nvarying float vDay;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vBaked = baked;
         #ifdef USE_INSTANCING
-          vBaked.g *= daylight;
+          vDay = daylight;
+        #else
+          vDay = 1.0;
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBaked;\nuniform vec3 lampLight, dayLight, moodLight;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBaked;\nvarying float vDay;\nuniform vec3 lampLight, dayLight, moodLight;\nuniform sampler2D shellLight, seatLight;')
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-        vec3 layers = vBaked * vBaked * ${LAYERS};
-        vec3 worked = layers.r * lampLight + layers.g * dayLight + layers.b * moodLight;
+        // The third number says where the light is: at the corners, or in one of the pictures at the first two.
+        vec3 inShell = texture2D(shellLight, vBaked.xy).rgb;
+        vec3 inSeat = texture2D(seatLight, vBaked.xy).rgb;
+        vec3 layers = vBaked.z < 1.5 ? vBaked : vBaked.z < 2.5 ? inShell : inSeat;
+        layers *= layers * ${LAYERS};
+        // Right beside a window an eye adapts, where a camera would only see white.
+        vec3 day = layers.g * vDay * dayLight;
+        day /= 1.0 + 0.62 * max(day.r, max(day.g, day.b));
+        vec3 worked = layers.r * lampLight + day + layers.b * moodLight;
         // This is all the diffuse light there is, so it replaces what Three.js estimated. Mirrored light
         // is dimmer where little light arrives.
         // A camera sees corners darker than eyes do.
@@ -129,18 +141,20 @@ export function materialsFor(colors: Colors, light: Light, screens: Record<strin
       return material;
     }
     switch (name) {
-      case 'seat': return covered(colors.seat, 0.88, 'cloth', 1.4);
-      case 'head': return covered(colors.head, 0.55, 'leather', 0.9);
+      case 'seat': return covered(colors.seat, 0.9, 'cloth', 0.8);
+      case 'head': return covered(colors.head, 0.5, 'leather', 0.22);
       case 'floor': return covered(colors.floor, 1, 'carpet', 2.2);
       case 'wood': return covered(colors.wood, 0.32, 'wood', 0.12);
       case 'belt': return covered('#23262b', 0.8, 'cloth', 1);
       // Panels of plastic have a fine grain, and are never quite white.
-      case 'wall': return covered('#d9d6cf', 0.6, 'leather', 0.22);
-      case 'bin': return covered('#dfdcd5', 0.42, 'leather', 0.1);
-      case 'roof': return covered('#dddad3', 0.68, 'leather', 0.16);
+      case 'wall': return covered('#dedbd4', 0.55, 'leather', 0.05);
+      case 'bin': return covered('#e2dfd8', 0.36, 'leather', 0.03);
+      case 'roof': return covered('#e0ddd6', 0.7, 'leather', 0.04);
+      // Cloth on the lower part of the wall, a shade of the floor.
+      case 'dado': return covered(`#${new Color(colors.floor).lerp(new Color('#a9a59d'), 0.72).getHexString()}`, 0.95, 'carpet', 0.7);
       case 'trim': return plain('#9b9fa3', 0.45);
       case 'hard': return plain('#a7a9ab', 0.42);
-      case 'metal': return plain('#c5c8cc', 0.28, 1);
+      case 'metal': return plain('#c9ccd0', 0.3, 0.45);
       case 'dark': return plain('#101215', 0.4);
       case 'sign': return plain('#dcdedf', 0.5);
       // Seen from both sides: from the seats, and by the sun outside.

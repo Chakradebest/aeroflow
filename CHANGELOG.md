@@ -1,17 +1,37 @@
 # Changelog
 
+## 1.1.2 (24 December 2026)
+
+- The landscape no longer stops drawing for good when a sharper photo of the roofs arrives, as it did seconds after a
+  take-off over a town. Should drawing ever stop again, the view starts anew by itself
+- Real liveries: the airlines' own names and emblems on fuselage, tail and engines, at the place and size of photographs
+- Beside the aircraft there is always the real land with terrain and buildings. A style chosen for the map, such as
+  Night, no longer replaces it
+- Real time of day in flight, by the sun over the aircraft, or morning, day, sunset or night as you choose. Cabin,
+  landscape and aircraft follow the same sun. Street lamps, stars and lit windows by night
+- The sky opens around an aircraft that climbs through the clouds, so that the land stays in view
+- Lakes and canals look like water, not like green or white glare
+- Cabins built anew: light kept in fine pictures instead of at corners, seams between panels, deeper window frames,
+  cloth on the lower walls, lower ceilings beside the kitchens, and new Business suites
+- Lights of the aircraft: red, green and white ones that show from where they should, double strobes, beacons, landing
+  lights that reach the runway, lit emblems on the tail, and warm windows. Lamps on runways and taxiways
+- Contrails in the cold above 8,300 meters, thin behind the engines and wide far behind
+- The nose never turns faster than a real one, however short the session
+- Navy stripes and tails were taken for glass. They have their color again
+
 ## 1.1.1 (24 December 2026)
+
+Not released on its own: it is part of 1.1.2.
 
 - Window shades come down again. The 787 tints its glass instead, and business and first class of the A350, A380 and 777
   have a sheer and a dark one
 - Flat map: the whole route in view, day instead of night, names of both airports, and every map style beside it
 - Film: land is there within seconds after nearly every cut
 - Softer light, lens, facades and map colors. White paint keeps its shape in the sun
-- Tails of American, Air France, Delta and IndiGo corrected beside photographs
 
 ## 1.1.0 (24 December 2026)
 
-Not released on its own: everything below is part of 1.1.1.
+Not released on its own: everything below is part of 1.1.2.
 
 - Liquid glass as in Sorty: a drop flows to what you choose, bars and switches give way, menus open as glass, and the
   rims bend light. Seven settings and four kinds of glass
@@ -22,7 +42,7 @@ Not released on its own: everything below is part of 1.1.1.
 - Aircraft with bare metal, turning fans, joints, lamps and shadows, worked out per pixel
 - Whole aircraft from every side: wheel bays, bellies, doors and cockpit windows that the open models lack are closed or
   made anew. Landing gear where the makers' drawings have it, antennas, probes and beacons
-- Names and registrations of the airlines in plain type, and colors corrected beside photographs. Still no emblems
+- Registrations of the airlines, and colors corrected beside photographs
 - Real take-off and landing: along a runway of the airport, with rotation, turns, flare and roll-out. The nose points
   where a real one does, nearly level in cruise
 - Clouds with volume and shadows, haze, sun on the sea, and a sky that darkens with height

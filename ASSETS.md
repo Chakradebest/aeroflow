@@ -17,9 +17,10 @@ The MIT license covers AeroFlow's code. It does not cover the files below, unles
 | `public/aircraft/*.glb`, `*.png`, `public/aircraft/paint/*.webp` | Open models of the FlightGear community, corrected by the makers' published drawings, and painted by AeroFlow. Openings that the open models have are closed by `tools/aircraft/close.py`, which also makes the A220's belly fairing: **approximate** there. **Accurate in shape**: half of the outline lies within about 10 cm of Boeing's and Airbus' drawings; `tools/aircraft/compare.py` measures it. No drawing was found for the ATR 72 | **GPL-2.0** (767: GPL-3.0), not MIT. Authors, sources and changes: [AIRCRAFT.md](public/licenses/AIRCRAFT.md) |
 | `public/cabin/deck-*.glb`, `deck-*.webp` | Flight decks of the same projects, one per family, with light worked out in Blender and AeroFlow's own displays. The ATR's is that of an ATR 72-500, and the 767 shows the 757's | **GPL-2.0**, not MIT. See the same file |
 | `public/licenses/GPL-*.txt` | The licenses of the two rows above | Free to copy unchanged |
-| Colors of the airlines (`tools/aircraft/paint.py`) | Drawn by AeroFlow after photographs on Wikimedia Commons of aircraft of all 13 airlines. Names stand where the airlines write them, in ordinary type (Arial and Georgia, as pictures), to say whose colors they are. Emblems and the airlines' own lettering are left out, because they are trademarks and artwork. Registrations are of aircraft that the airline flies or flew; where none was known for sure there is none | GPL-2.0 as part of the pictures |
+| Colors of the airlines (`tools/aircraft/paint.py`) | Drawn by AeroFlow after photographs on Wikimedia Commons of aircraft of all 13 airlines. Names and emblems stand where the airlines have them, see the next line. Registrations are of aircraft that the airline flies or flew; where none was known for sure there is none | GPL-2.0 as part of the pictures |
+| Names and emblems of the airlines (`tools/aircraft/logos/*.svg`) | Wikimedia Commons, files of the same names: KLM logo, Air France Logo, Delta logo, Air India 2023, Singapore Airlines Logo, Emirates Logo, American Airlines wordmark (2013), Lufthansa Logo 2018, Lufthansa Logo 2018 crane, Corendon Airlines Logo 2017, TUI Logo 2016, IndiGo Airlines logo. `drawn-*.svg` (the bird of Singapore Airlines, the symbol of American) and the Arabic name of Emirates are drawn by AeroFlow after photographs. **Trademarks of the airlines**, used only to show whose aircraft it is. AeroFlow has no connection to any of them | Public domain by copyright, as marked on Commons (too simple to be protected); trademark rights remain |
 | `src/aircraft/gear.json`, landing gear and small parts | Places of the wheels measured in the makers' drawings by `tools/aircraft/gear.py`; those of the A220 and ATR in the open models. The parts themselves are built by code and simplified | Facts only; MIT |
-| The other `public/cabin/*.glb` | Made for AeroFlow by `tools/blender/cabin.py`. Cabin widths are published figures. The shapes of seats, walls and lockers are of no certain product: **approximate**. Light is path traced and baked | MIT |
+| The other `public/cabin/*.glb`, `public/cabin/*-light.webp` | Made for AeroFlow by `tools/blender/cabin.py`. Cabin widths are published figures. The shapes of seats, walls and lockers are of no certain product: **approximate**. Light is path traced and baked | MIT |
 | `src/cabin/plans.ts` | Seats, rows side by side and distances between rows as the airlines publish them; see below. Row numbers and galleys are AeroFlow's arrangement: **approximate** | Facts only |
 | `src/cabin/hulls.ts` | Places of the doors, measured on the models above | Facts only |
 | `src/cabin/look.ts` | Cabin colors that resemble the airlines'. No logos or patterns | MIT |
@@ -68,6 +69,8 @@ An asset is accepted only when a pull request states all of these:
 5. For cabins: airline, aircraft, and the published source of the seat layout
 6. For sounds: what was recorded and where. "A350 cabin" needs an A350
 
-Being on the internet is not a license, and neither is AeroFlow being open source. Airline names and
-liveries are trademarks. Plain names are used here only to say which airline is meant. Don't add logos or livery artwork without written permission or a clear legal
-basis; describe that basis in the pull request.
+Being on the internet is not a license, and neither is AeroFlow being open source. Airline names, emblems and
+liveries are trademarks. They stand here only on the airlines' own aircraft, to show which airline is meant, never as a
+sign of AeroFlow itself. Only add logos that are free of copyright or freely licensed, and name the source above. An
+airline that objects can have its name and emblem taken out: `python tools/aircraft/paint.py` without its entries in
+`NAMES`, `FINS` and `ENGINES`.

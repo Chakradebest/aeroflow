@@ -170,7 +170,7 @@ export class MapLayer extends Layer {
 
   constructor(private readonly order: MapOrder) {
     super(new WebMercatorTilingScheme(), 18, new Credit(OSM_CREDIT, true));
-    this.hasAlphaChannel = order.style === 'lines';
+    this.hasAlphaChannel = order.style === 'lines' || order.style === 'lamps';
   }
 
   protected make(x: number, y: number, z: number): Promise<Picture> {

@@ -12,3 +12,4 @@ Scripts that open the debug build, go somewhere in it, and save pictures to `.sm
 | `node tools/look/fps.mjs` | Frames per second in flight |
 | `node tools/look/plan.mjs` | Planning a flight, step by step |
 | `node tools/look/shade.mjs KL "Boeing 787-9"`, `flat.mjs`, `filmload.mjs` | Window shades, the flat map in its styles, and how long each cut of the film waits for land |
+| `node tools/look/liveries.mjs tag "KL\|Boeing 787-9" side`, `cabins.mjs tag "KL\|Boeing 787-9\|business\|window\|seat"` | Liveries from outside, and cabins from a seat |

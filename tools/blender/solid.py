@@ -10,9 +10,9 @@ MATERIALS = {
     "wall": ((0.80, 0.80, 0.79), 0, 0.5), "bin": ((0.84, 0.84, 0.84), 0, 0.35), "roof": ((0.86, 0.86, 0.86), 0, 0.6),
     "floor": ((0.10, 0.11, 0.14), 0, 0.95), "trim": ((0.45, 0.46, 0.48), 0, 0.45), "glow": ((1, 1, 1), 0, 0.5),
     "pane": ((0.9, 0.95, 1), 0, 0.03), "seat": ((0.16, 0.20, 0.30), 0, 0.85), "head": ((0.30, 0.32, 0.36), 0, 0.6),
-    "hard": ((0.42, 0.43, 0.46), 0, 0.4), "metal": ((0.7, 0.7, 0.72), 1, 0.3), "screen": ((0.02, 0.02, 0.03), 0, 0.12),
+    "hard": ((0.42, 0.43, 0.46), 0, 0.4), "metal": ((0.7, 0.7, 0.72), 0, 0.3), "screen": ((0.02, 0.02, 0.03), 0, 0.12),
     "dark": ((0.03, 0.03, 0.035), 0, 0.5), "wood": ((0.30, 0.19, 0.11), 0, 0.3), "belt": ((0.10, 0.11, 0.13), 0, 0.7),
-    "sign": ((0.9, 0.9, 0.9), 0, 0.5), "shade": ((0.75, 0.75, 0.73), 0, 0.6), "accent": ((0.8, 0.8, 0.8), 0, 0.5),
+    "sign": ((0.9, 0.9, 0.9), 0, 0.5), "dado": ((0.42, 0.41, 0.40), 0, 0.9), "shade": ((0.75, 0.75, 0.73), 0, 0.6), "accent": ((0.8, 0.8, 0.8), 0, 0.5),
 }
 
 
@@ -254,67 +254,106 @@ def lamp(middle, size, facing, power):
 SCALES = (1.0, 10.0, 0.6)
 
 
-def even_out(o, values):
-    """Averages what the corners of neighboring faces got, where the surface is smooth between them."""
-    mesh = o.data
-    n = len(mesh.loops)
-    vertex = np.zeros(n, np.int64)
-    mesh.loops.foreach_get("vertex_index", vertex)
-    normal = np.zeros(n * 3, np.float32)
-    mesh.corner_normals.foreach_get("vector", normal)
-    key = np.column_stack([vertex, np.round(normal.reshape(-1, 3) * 8).astype(np.int64)])
-    _, group = np.unique(key, axis=0, return_inverse=True)
-    group = group.ravel()
-    return (np.bincount(group, values) / np.bincount(group))[group].astype(np.float32)
 
 
-def bake(objects, layers, samples=1024):
-    """Lights every object with each group of lamps on its own, into red, green and blue.
+def unwrap(objects):
+    """Gives every spot of these objects a place of its own in one picture, where its light is kept."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objects:
+        layer = o.data.uv_layers.new(name="Light")
+        o.data.uv_layers.active = layer
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=0, scale_to_bounds=False, correct_aspect=False)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=0.0011, shape_method="AABB")
+    bpy.ops.object.mode_set(mode="OBJECT")
 
-    Stored as the square root, which keeps dark corners smooth in 8 bits.
-    """
+
+def pictures(size):
+    """One picture for each group of lamps."""
+    return [bpy.data.images.new(f"light{k}", size, size, float_buffer=True, is_data=True) for k in range(3)]
+
+
+def bake(objects, layers, images, samples=320):
+    """Lights these objects with each group of lamps on its own, into the picture of that group."""
     ready_cycles(samples)
-    results = {o.name: [] for o in objects}
-    for lamps in layers:
+    scene = bpy.context.scene
+    scene.cycles.use_denoising = True
+    scene.render.bake.margin = 5
+    scene.render.bake.use_clear = False
+    for lamps, image in zip(layers, images):
         for other in layers:
             for one in other:
                 one.hide_render = other is not lamps
+        for made in _made.values():
+            tree = made.node_tree
+            node = tree.nodes.get("Light") or tree.nodes.new("ShaderNodeTexImage")
+            node.name, node.image = "Light", image
+            tree.nodes.active = node
+        bpy.ops.object.select_all(action="DESELECT")
         for o in objects:
-            colors = o.data.color_attributes.get("Light") or o.data.color_attributes.new("Light", "FLOAT_COLOR", "CORNER")
-            o.data.color_attributes.active_color = colors
-            if not lamps:
-                results[o.name].append(np.zeros(len(colors.data), np.float32))
-                continue
-            bpy.ops.object.select_all(action="DESELECT")
-            bpy.context.view_layer.objects.active = o
+            o.data.uv_layers.active = o.data.uv_layers["Light"]
             o.select_set(True)
-            bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
-            values = np.zeros(len(colors.data) * 4, np.float32)
-            colors.data.foreach_get("color", values)
-            results[o.name].append(even_out(o, values.reshape(-1, 4)[:, :3].mean(axis=1)))
-    return results
+        bpy.context.view_layer.objects.active = objects[0]
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"})
 
 
-def keep(objects, results):
-    for o in objects:
-        colors = o.data.color_attributes["Light"]
-        values = np.ones((len(colors.data), 4), np.float32)
-        for channel, scale in enumerate(SCALES):
-            values[:, channel] = np.sqrt(np.clip(results[o.name][channel] / scale, 0, 1))
-        colors.data.foreach_set("color", values.ravel())
+def keep(images, path):
+    """All three in one picture: red, green and blue. Stored as the square root, which keeps dark corners smooth in 8 bits."""
+    size = images[0].size[0]
+    out = np.ones((size, size, 4), np.float32)
+    for channel, (image, scale) in enumerate(zip(images, SCALES)):
+        pixels = np.zeros(size * size * 4, np.float32)
+        image.pixels.foreach_get(pixels)
+        value = pixels.reshape(size, size, 4)[..., :3].mean(-1)
+        # Takes out the grain of the ray tracing, within each piece only.
+        weight = (value > 0).astype(np.float32)
+        for turn_ in range(40):
+            total, count = value * weight, weight.copy()
+            for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+                near, own = np.roll(value, step, axis), np.roll(weight, step, axis)
+                like = own * (np.abs(near - value) < (0.12 if turn_ > 5 else 0.30) * value + 0.002)
+                total += near * like
+                count += like
+            value = np.where(count > 0, total / np.maximum(count, 1), value)
+        # What lies inside another part got no light at all. Seen at its edge it would be a black line.
+        weight[value < np.percentile(value[weight > 0], 50) * 0.012] = 0
+        # Empty places take after their neighbors, or edges would be dark from afar.
+        for _ in range(24):
+            empty = weight == 0
+            if not empty.any():
+                break
+            total, count = np.zeros_like(value), np.zeros_like(value)
+            for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+                near, own = np.roll(value, step, axis), np.roll(weight, step, axis)
+                total += near * own
+                count += own
+            grown = empty & (count > 0)
+            value[grown] = (total / np.maximum(count, 1))[grown]
+            weight[grown] = 1
+        out[..., channel] = np.sqrt(np.clip(value / scale, 0, 1))
+    made = bpy.data.images.new("both", size, size, is_data=True)
+    made.pixels.foreach_set(out.ravel())
+    made.filepath_raw, made.file_format = str(path), "WEBP"
+    made.save(quality=82)
 
 
 def export(objects, path):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objects:
+        o.data.uv_layers.active = o.data.uv_layers["UVMap"]
         o.hide_set(False)
         o.location = (0, 0, 0)
         o.select_set(True)
     bpy.ops.export_scene.gltf(
         filepath=str(path), use_selection=True, export_apply=True, export_animations=False,
         export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
-        export_draco_position_quantization=14, export_draco_texcoord_quantization=12,
-        export_vertex_color="ACTIVE", export_all_vertex_colors=False,
+        export_draco_position_quantization=14, export_draco_texcoord_quantization=14,
+        export_vertex_color="NONE",
     )
 
 
@@ -332,7 +371,7 @@ def far_copy(made, share):
 def clear():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
-    for store in (bpy.data.meshes, bpy.data.lights, bpy.data.materials):
+    for store in (bpy.data.meshes, bpy.data.lights, bpy.data.materials, bpy.data.images):
         for item in list(store):
             store.remove(item)
     _made.clear()

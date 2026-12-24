@@ -183,9 +183,11 @@ export interface Preferences {
   playful: boolean;
   /** Lines of the cabin crew, and the card with rules at the start. */
   crew: boolean;
-  /** What the Earth looks like in flight and up close, and in the background. */
+  /** What the flat map looks like, and the Earth in the background. */
   mapMode: 'satellite' | 'map' | 'terrain' | 'minimal' | 'night';
   mapColor: Tone;
+  /** The time of day outside in flight. */
+  daytime: 'live' | 'morning' | 'day' | 'sunset' | 'night';
   earthColor: Tone;
   mapNames: boolean;
   mapBorders: boolean;

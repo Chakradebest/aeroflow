@@ -3,9 +3,9 @@
     python tools/aircraft/paint.py [type or type-airline ...]
 
 build.py has worked out where every point of the two pictures is on the aircraft. Here each airline's colors are
-laid over them, following photographs of its aircraft (Wikimedia Commons, looked at, not copied). Names are written
-where the airline writes them, in ordinary type, as one would name it in a text. Emblems and the airlines' own
-lettering are trademarks and artwork, so they are left out. Lines, windows and doors come from the open models.
+laid over them, following photographs of its aircraft (Wikimedia Commons, looked at, not copied). Names and emblems
+are the airlines' own, made ready by decals.py, at the place and size that photographs show. Lines, windows and doors
+come from the open models.
 Registrations are ones that such an aircraft of that airline carries or carried. Where none is known for sure,
 there is none.
 """
@@ -55,31 +55,37 @@ def baked(name):
 FINER = 2
 FONTS = Path("C:/Windows/Fonts")
 
-# Where names stand: text, type, color, start and length as parts of the fuselage, height above the windows as a
-# part of its radius (0 is over them), space between letters, slant.
+# Where names and emblems stand on the fuselage: which, start and length as parts of the fuselage, and the height of
+# their middle above the windows as a part of its radius. "Royal Dutch Airlines" is plain type.
 NAMES = {
-    "KL": [("KLM", "arialbd", "#ffffff", 0.128, 0.068, 0.43, 0.0, 0), ("Royal Dutch Airlines", "arial", "#ffffff", 0.204, 0.074, 0.35, 0.0, 0)],
-    "AF": [("AIRFRANCE", "arialbd", "#1b2559", 0.115, 0.20, 0.36, 0.0, 0)],
-    "DL": [("DELTA", "arialbd", "#0e1d42", 0.155, 0.085, 0.40, 0.18, 0)],
-    "AI": [("AIR INDIA", "arialbd", "#d3182b", 0.115, 0.29, 0.10, 0.03, 0)],
-    "SQ": [("SINGAPORE AIRLINES", "arialbd", "#12204a", 0.12, 0.275, 0.47, 0.0, 0)],
-    "EK": [("Emirates", "georgiab", "#b08d35", 0.165, 0.265, 0.06, 0.0, 0)],
-    "AA": [("American", "arialbd", "#4a5866", 0.17, 0.19, 0.10, 0.0, 0)],
-    "LH": [("Lufthansa", "arialbd", "#0a1d4d", 0.115, 0.125, 0.36, 0.0, 0)],
-    "XC": [("corendon", "arialbi", "#e2132b", 0.14, 0.19, 0.10, 0.0, 0)],
-    "CD": [("corendon", "arialbi", "#e4261b", 0.14, 0.19, 0.10, 0.0, 0)],
-    "OR": [("TUI", "arialbd", "#e2132b", 0.15, 0.078, 0.26, 0.0, 0)],
-    "BY": [("TUI", "arialbd", "#e2132b", 0.15, 0.078, 0.26, 0.0, 0)],
-    "6E": [("IndiGo", "arial", "#1b3fae", 0.12, 0.15, 0.14, 0.0, 0)],
+    "KL": [("klm-white", 0.143, 0.050, 0.47), (("Royal Dutch Airlines", "arial", "#ffffff"), 0.200, 0.080, 0.36)],
+    "AF": [("airfrance", 0.122, 0.255, 0.37)],
+    "DL": [("delta", 0.128, 0.142, 0.38)],
+    "AI": [("airindia", 0.118, 0.300, 0.08)],
+    "SQ": [("singapore", 0.130, 0.290, 0.47)],
+    "EK": [("emirates", 0.150, 0.232, 0.06), ("emirates-arabic", 0.398, 0.072, 0.36)],
+    "AA": [("american-symbol", 0.166, 0.043, 0.06), ("american", 0.220, 0.212, 0.06)],
+    "LH": [("lufthansa", 0.112, 0.128, 0.36)],
+    "XC": [("corendon", 0.115, 0.215, 0.12)],
+    "CD": [("corendon-dutch", 0.150, 0.235, 0.06)],
+    "OR": [("tui", 0.145, 0.074, 0.24)],
+    "BY": [("tui", 0.145, 0.074, 0.24)],
+    "6E": [("indigo", 0.120, 0.150, 0.12)],
 }
-# On the fin: text, type, color, where its middle is from the front edge to the rear one and from foot to top, how long
+# On the fin: which, where its middle is from the front edge to the rear one and from foot to top, how long
 # it is as a part of the height of the fin, and whether it climbs along the front edge.
 FINS = {
-    "KL": ("KLM", "arialbd", "#1b86d2", 0.52, 0.36, 0.44, False),
-    "XC": ("corendon", "arialbi", "#ffffff", 0.52, 0.52, 0.74, True),
-    "CD": ("corendon", "arialbi", "#ffffff", 0.50, 0.55, 0.86, True),
-    "6E": ("IndiGo", "arial", "#1b3fae", 0.33, 0.74, 0.42, True),
+    "KL": ("klm-blue", 0.50, 0.36, 0.52, False),
+    "LH": ("crane", 0.47, 0.37, 0.43, False),
+    "SQ": ("bird", 0.40, 0.43, 0.60, False),
+    "OR": ("smile", 0.50, 0.42, 0.44, False),
+    "BY": ("smile", 0.50, 0.42, 0.44, False),
+    "XC": ("corendon-fin", 0.50, 0.50, 0.92, True),
+    "CD": ("corendon-dutch-fin", 0.50, 0.55, 0.98, True),
+    "6E": ("indigo", 0.33, 0.74, 0.42, True),
 }
+# On the outer side of the engines: which, and how high it is as a part of their height.
+ENGINES = {"KL": ("klm-blue", 0.20), "EK": ("emirates-engine", 0.42)}
 MARKS = {
     "KL": {"737-700": "PH-BGD", "737-800": "PH-BXA", "737-900": "PH-BXO", "777-200er": "PH-BQA", "777-300er": "PH-BVA", "787-9": "PH-BHA", "787-10": "PH-BKA", "a330-200": "PH-AOA", "a330-300": "PH-AKA", "a321neo": "PH-AXA"},
     "AF": {"a318-100": "F-GUGA", "a319-100": "F-GRHB", "a320-200": "F-GKXA", "a321-200": "F-GTAD", "a220-300": "F-HZUA", "a330-200": "F-GZCA", "a350-900": "F-HTYA", "777-200er": "F-GSPA", "777-300er": "F-GSQA", "787-9": "F-HRBA"},
@@ -105,10 +111,52 @@ def lettering(text, face, space, height=160):
     return np.asarray(image.crop(image.getbbox()), np.float32) / 255
 
 
-def write(craft, p, color, text, face, tone, start, length, middle, space):
+DECALS = {}
+
+
+def decal(what, side):
+    """A name or an emblem as numbers from 0 to 1: red, green, blue, and how much paint there is."""
+    if isinstance(what, tuple):
+        mask = lettering(what[0], what[1], 0.0)
+        return np.dstack([np.broadcast_to(rgb(what[2]), (*mask.shape, 3)), mask])
+    if (what, side) not in DECALS:
+        image = Image.open(BAKED.parent / "decals" / f"{what}-{side}.png")
+        image.thumbnail((1500, 700), Image.LANCZOS)
+        a = np.asarray(image, np.float32) / 255
+        # Under what is transparent the color goes on, or edges would be dark.
+        near = distance_transform_edt(a[..., 3] < 0.5, return_distances=False, return_indices=True)
+        a = a.copy()
+        a[..., :3] = a[..., :3][tuple(near)]
+        DECALS[what, side] = np.pad(a, ((2, 2), (2, 2), (0, 0)))
+    return DECALS[what, side]
+
+
+def lay(color, image, near, row, column, step):
+    """Lays a picture over the color. Several looks for each dot, or thin strokes would break."""
+    if not near.any():
+        return color
+    found = np.zeros((int(near.sum()), 4), np.float32)
+    for a in (-1, 0, 1):
+        for b in (-1, 0, 1):
+            much = map_coordinates(image[..., 3], [row[near] + a * step, column[near] + b * step], order=1)
+            for k in range(3):
+                found[:, k] += much * map_coordinates(image[..., k], [row[near] + a * step, column[near] + b * step], order=0, mode="nearest")
+            found[:, 3] += much
+    color = np.array(color)
+    share = found[:, 3:] / 9
+    color[near] = color[near] * (1 - share) + found[:, :3] / 9
+    return color
+
+
+def write(craft, p, color, what, start, length, middle):
     """Writes on both sides of the fuselage, each to be read from its own side. All in meters, `middle` in height."""
-    mask = lettering(text, face, space)
-    rows, columns = mask.shape
+    for side, here in (("left", p["y"] > 0), ("right", p["y"] <= 0)):
+        color = write_side(craft, p, color, decal(what, side), start, length, middle, here)
+    return color
+
+
+def write_side(craft, p, color, image, start, length, middle, here):
+    rows, columns = image.shape[:2]
     tall = length * rows / columns
     z0 = np.clip((middle - craft.axis_z) / craft.radius, -0.95, 0.95)
     # Along the curve of the skin, so that letters aren't stretched where it bends away.
@@ -117,21 +165,47 @@ def write(craft, p, color, text, face, tone, start, length, middle, space):
     # The nose is at the left of those who look at the left side, and at the right of the others.
     along_ = np.where(p["y"] > 0, p["s"] - start, start + length - p["s"])
     row, column = (0.5 - up / tall) * rows, along_ / length * columns
-    near = (row > -2) & (row < rows + 2) & (column > -2) & (column < columns + 2) & (p["kind"] == BODY)
-    if not near.any():
+    near = (row > -1) & (row < rows) & (column > -1) & (column < columns) & (p["kind"] == BODY) & here
+    return lay(color, image, near, row, column, columns / length / p["density"] / 3)
+
+
+def write_engines(p, color, what, high):
+    """On the side of each engine that faces away from the fuselage."""
+    engine = p["kind"] == ENGINE
+    if not engine.any():
         return color
-    much = np.zeros(row.shape, np.float32)
-    # Several looks for each dot, or thin strokes would break.
-    step = columns / length / p["density"] / 3
-    for a in (-1, 0, 1):
-        for b in (-1, 0, 1):
-            much[near] += map_coordinates(mask, [row[near] + a * step, column[near] + b * step], order=1) / 9
-    return mix(color, rgb(tone), much)
+    away = np.abs(p["y"])
+    far = away[engine]
+    cuts = [0.0, (far.min() + far.max()) / 2, 1e9] if np.ptp(far) > 9 else [0.0, 1e9]
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        for side, sign in (("left", 1), ("right", -1)):
+            one = engine & (away >= a) & (away < b) & (p["y"] * sign > 0)
+            if one.sum() < 200:
+                continue
+            s, y, z = p["s"][one], away[one], p["z"][one]
+            front = np.percentile(s, 0.5)
+            ring = s < front + 1.6
+            middle_y, middle_z = (y[ring].min() + y[ring].max()) / 2, (z[ring].min() + z[ring].max()) / 2
+            tall = np.ptp(z[ring])
+            image = decal(what, side)
+            rows, columns = image.shape[:2]
+            size = high * tall
+            length = size * columns / rows
+            ahead = (p["s"] - front - 0.36 * tall) * sign
+            row, column = (0.5 - (p["z"] - middle_z - 0.03 * tall) / size) * rows, ahead / length * columns + (0 if sign > 0 else columns)
+            near = one & (away > middle_y) & (row > -1) & (row < rows) & (column > -1) & (column < columns)
+            color = lay(color, image, near, row, column, columns / length / p["density"] / 3)
+    return color
 
 
-def write_fin(craft, p, color, text, face, tone, back, high, long, climbs):
-    mask = lettering(text, face, 0.0)
-    rows, columns = mask.shape
+def write_fin(craft, p, color, what, back, high, long, climbs):
+    for side, here in (("left", p["y"] > 0), ("right", p["y"] <= 0)):
+        color = write_fin_side(craft, p, color, decal(what, side), back, high, long, climbs, here)
+    return color
+
+
+def write_fin_side(craft, p, color, image, back, high, long, climbs, here):
+    rows, columns = image.shape[:2]
     tall = craft.fin_high - craft.fin_low
     z0 = craft.fin_low + high * tall
     front, rear = (np.interp(z0, craft.fin_level, v) for v in (craft.fin_front, craft.fin_back))
@@ -149,11 +223,8 @@ def write_fin(craft, p, color, text, face, tone, back, high, long, climbs):
     length = long * tall
     high_ = length * rows / columns
     row, column = (0.5 - y / high_) * rows, (0.5 + x / length) * columns
-    near = (row > -2) & (row < rows + 2) & (column > -2) & (column < columns + 2) & (p["kind"] == FIN)
-    much = np.zeros(row.shape, np.float32)
-    if near.any():
-        much[near] = map_coordinates(mask, [row[near], column[near]], order=1)
-    return mix(color, rgb(tone), much)
+    near = (row > -1) & (row < rows) & (column > -1) & (column < columns) & (p["kind"] == FIN) & here
+    return lay(color, image, near, row, column, columns / length / p["density"] / 3)
 
 
 class Craft:
@@ -317,7 +388,7 @@ def delta(c, p, q):
     fin = np.broadcast_to(navy, (*h.shape, 3))
     # A red panel over the full width, and below it a dark and a light one that narrow toward the front.
     fin = mix(fin, red, soft(h - 0.56 + 0.06 * d, 0.012) * soft(0.81 - h, 0.012))
-    under = soft(0.545 - h - 0.06 * d, 0.012)
+    under = soft(0.50 - h - 0.06 * d, 0.012)
     fin = mix(fin, wine, under * soft(d - 0.30 - 0.45 * (0.5 - h), 0.012))
     fin = mix(fin, red, under * soft(d - 0.62 - 0.2 * (0.5 - h), 0.012))
     return dict(body=body, fin=fin, engine=navy, winglet=navy)
@@ -371,8 +442,8 @@ def emirates(c, p, q):
     fin = np.broadcast_to(WHITE, (*h.shape, 3))
     # The flag of the United Arab Emirates, waving: green, white and black, and red along the front.
     wave = h - 0.60 * d + 0.03 * np.sin(d * 6)
-    fin = mix(fin, green, soft(wave - 0.13, 0.012) * soft(0.36 - wave, 0.012))
-    fin = mix(fin, black, soft(wave + 0.25, 0.012) * soft(-wave, 0.012))
+    fin = mix(fin, green, soft(wave - 0.10, 0.012) * soft(0.47 - wave, 0.012))
+    fin = mix(fin, black, soft(wave + 0.36, 0.012) * soft(-0.03 - wave, 0.012))
     fin = mix(fin, red, soft(0.50 - 0.74 * h - d, 0.012) * soft(d - 0.03, 0.01))
     # The red goes on over the fuselage, down and forward, and ends in a point.
     down = np.clip((c.axis_z + c.radius - p["z"]) / (2 * c.radius), 0, 1)
@@ -499,14 +570,16 @@ def painted(craft, livery, airline=""):
                         color[here & (p["s"] < first + 0.2)] = METAL
         if label == "hull":
             line = craft.axis_z + craft.window * craft.radius
-            for text, face, tone, start, length, above, space, _ in NAMES.get(airline, []):
-                color = write(craft, p, color, text, face, tone, start * craft.long, length * craft.long, line + above * craft.radius, space)
+            for what, start, length, above in NAMES.get(airline, []):
+                color = write(craft, p, color, what, start * craft.long, length * craft.long, line + above * craft.radius)
             mark = MARKS.get(airline, {}).get(craft.file)
             if mark:
                 tone = "#ffffff" if airline == "KL" else "#1d2430"
-                color = write(craft, p, color, mark, "arialbd", tone, 0.775 * craft.long, 0.62 * len(mark) * 0.44, line + 0.30 * craft.radius, 0.0)
+                color = write(craft, p, color, (mark, "arialbd", tone), 0.775 * craft.long, 0.62 * len(mark) * 0.44, line + 0.30 * craft.radius)
         if airline in FINS:
             color = write_fin(craft, p, color, *FINS[airline])
+        if ENGINES.get(airline):
+            color = write_engines(p, color, *ENGINES[airline])
         window = (kind == BODY) & (detail < 0.4)
         color = color * (0.25 + 0.75 * detail[..., None])
         color[window] = color[window] * 0.35 + np.array([0.045, 0.055, 0.075]) * 0.65

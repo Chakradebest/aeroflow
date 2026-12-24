@@ -67,6 +67,13 @@ choices!(Quality {
     Ultra
 });
 
+choices!(Daytime {
+    Live,
+    Morning,
+    Day,
+    Sunset,
+    Night
+});
 choices!(MapMode {
     Satellite,
     Map,
@@ -171,6 +178,7 @@ pub struct Preferences {
     /// What the Earth looks like in flight and up close, and in the background.
     pub map_mode: MapMode,
     pub map_color: Tone,
+    pub daytime: Daytime,
     pub earth_color: Tone,
     pub map_names: bool,
     pub map_borders: bool,
@@ -229,6 +237,7 @@ impl Default for Preferences {
             crew: true,
             map_mode: MapMode::default(),
             map_color: Tone::default(),
+            daytime: Daytime::default(),
             earth_color: Tone::Natural,
             map_names: true,
             map_borders: true,

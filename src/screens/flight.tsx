@@ -27,6 +27,7 @@ import type { Camera } from '../world/craft';
 import type { Look, World } from '../world/world';
 import { WorldView } from '../world/world-view';
 import { lineAt } from '../flight/crew';
+import { DAYTIMES, type Daytime } from '../flight/daylight';
 import { wayOf } from '../flight/way';
 import { clock, clockSeconds, duration, elapsedMs, positionAt, timeOfDay } from '../lib/time';
 import { useNow } from '../lib/use-now';
@@ -113,7 +114,7 @@ let watched: Watching = 'seat';
 
 function InFlight({ session }: { session: Session }) {
   const outside = useOutside() && session.flight !== null;
-  const { online, mapMode, mapColor, mapNames, mapBorders, mapRoads } = usePreferences();
+  const { online, mapMode, mapColor, mapNames, mapBorders, mapRoads, daytime } = usePreferences();
   const paused = session.pausedAt !== null;
   const now = useNow(!paused);
   const [problem, setProblem] = useState('');
@@ -124,17 +125,19 @@ function InFlight({ session }: { session: Session }) {
   const { flight } = session;
   const look = useMemo<Look>(
     () => ({
-      mode: mapMode,
-      color: mapColor,
+      // Styles belong to the map. Beside the aircraft lies the real land.
+      mode: camera === 'flat' ? mapMode : 'satellite',
+      color: camera === 'flat' ? mapColor : 'vivid',
       buildings: true,
       // Beside the aircraft, names would only float in the air.
       places: mapNames && camera === 'flat',
       airports: mapNames && camera === 'flat',
-      borders: mapBorders && (camera === 'flat' || mapMode !== 'satellite'),
-      roads: mapRoads,
-      realLight: false,
+      borders: mapBorders && camera === 'flat',
+      roads: mapRoads && camera === 'flat',
+      realLight: camera !== 'flat',
+      daytime,
     }),
-    [mapMode, mapColor, mapNames, mapBorders, mapRoads, camera],
+    [mapMode, mapColor, mapNames, mapBorders, mapRoads, daytime, camera],
   );
   const place = useMemo<Place | undefined>(() => {
     if (!flight || !isInside(camera)) return undefined;
@@ -204,7 +207,7 @@ function InFlight({ session }: { session: Session }) {
       {outside && flight && !online && place && <div className="world" data-ready="true">{cabin(null)}</div>}
       {outside && place && (
         <Glass className="cabin-comfort">
-          <Comfort aircraft={flight?.aircraft ?? ''} cabin={place.kind === 'seat' ? place.seat.cabin : undefined} onChange={() => refresh((n) => n + 1)} />
+          <Comfort flying aircraft={flight?.aircraft ?? ''} cabin={place.kind === 'seat' ? place.seat.cabin : undefined} onChange={() => refresh((n) => n + 1)} />
           {!online && (
             <button type="button" className="link" onClick={() => setAsking('online')}>
               Show the real landscape outside
@@ -313,8 +316,22 @@ function InFlight({ session }: { session: Session }) {
               ))}
             </select>
           )}
-          {session.flight && online && !(outside && camera === 'flat') && (
-            <PopButton label="Map" title="What the Earth looks like" icon={<MapIcon />}>
+          {session.flight && outside && camera !== 'flat' && (
+            <select
+              className="field view-choice daytime"
+              aria-label="Time of day"
+              value={daytime}
+              onChange={(event) => change({ daytime: event.target.value as Daytime })}
+            >
+              {DAYTIMES.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+          {session.flight && !outside && online && (
+            <PopButton label="Map" title="What the flat map looks like" icon={<MapIcon />}>
               <MapLook />
             </PopButton>
           )}

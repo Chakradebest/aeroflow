@@ -108,12 +108,16 @@ export const SKIN = /* glsl */ `
       // Behind some windows the blind is half down, and no two look quite alike.
       float behind = skinHash(floor(vec2(p.x / 0.52, sign(p.z) * 3.0)));
       s.color = mix(vec3(0.010, 0.014, 0.020), vec3(0.10, 0.10, 0.105), step(0.72, behind) * 0.8 + behind * 0.12); s.rough = 0.05; s.metal = 0.0;
-      s.glow = vec3(1.0, 0.72, 0.42) * 0.02 * night;
+      // Lit cabins, and a cockpit that is kept dark.
+      float seats = step(p.x, body.z - 7.0);
+      s.glow = mix(vec3(1.0, 0.66, 0.36), vec3(0.95, 0.86, 0.72), behind) * night * mix(0.015, step(0.18, behind) * (0.30 + 0.60 * fract(behind * 7.3)), seats);
       return s;
     }
 
     // Windows are nearly black in the painting.
     float pane = kind == 0 ? 1.0 - smoothstep(0.05, 0.13, bright) : 0.0;
+    // Navy stripes and tails are dark too, but they have a color.
+    pane *= 1.0 - smoothstep(0.016, 0.028, paint.b - paint.r);
     pane *= step(abs(n.y), 0.75) * step(abs(p.y - body.x) , body.y * 0.75);
 
     // Rolled sheets sag a little between the frames, which is what bends the reflections of a real fuselage.
@@ -175,7 +179,8 @@ export const SKIN = /* glsl */ `
     if (pane > 0.5) {
       s.color = vec3(0.012, 0.016, 0.022); s.rough = 0.06; s.metal = 0.0; s.normal = n;
       float lamp = step(0.22, skinHash(floor(vec2(p.x / 0.55, sign(p.z)))));
-      s.glow = vec3(1.0, 0.74, 0.44) * night * lamp * 0.9;
+      // Some passengers read, others sleep.
+      s.glow = mix(vec3(1.0, 0.66, 0.36), vec3(0.95, 0.86, 0.72), skinHash(floor(vec2(p.x / 0.55, 7.0 + sign(p.z))))) * night * lamp * (0.35 + 0.65 * skinHash(floor(vec2(p.x / 0.55, 3.0 + sign(p.z)))));
     }
     // Little sky reaches the roots of wings and the belly between them.
     float root = kind == 0 ? smoothstep(-0.2, -0.9, n.y) * (1.0 - smoothstep(4.0, 12.0, abs(p.x))) : 0.0;
@@ -184,8 +189,8 @@ export const SKIN = /* glsl */ `
     return s;
   }
 `;
-/** Middle and radius of the fuselage. */
-export const bodyOf = ({ top, belly, wide }: Spots): [number, number, number, number] => [(top + belly) / 2, Math.max(wide, (top - belly) / 2), 0, 0];
+/** Middle and radius of the fuselage, and where its nose is. */
+export const bodyOf = ({ top, belly, wide, nose }: Spots): [number, number, number, number] => [(top + belly) / 2, Math.max(wide, (top - belly) / 2), nose, 0];
 
 export interface Lamp {
   at: [number, number, number];

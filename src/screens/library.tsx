@@ -111,7 +111,7 @@ export function LibraryScreen() {
         </button>
         <p className="hint">
           The shape comes from open FlightGear models, checked against the maker's drawings. The colors follow
-          photographs, with names in plain type. Emblems are left out, because they are trademarks. Credits are in Settings.
+          photographs. Names and emblems are trademarks of the airlines, which have no connection to AeroFlow. Credits are in Settings.
         </p>
       </Glass>
     </div>

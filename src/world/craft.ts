@@ -3,10 +3,12 @@ import { lengthOf, modelOf, paintedModel } from '../aircraft/models';
 import { bodyOf, engineOf, type Lamp, lampsOf, SKIN, spotsOf, TRACE } from '../aircraft/skin';
 import { fittings, gearModel, standsOn } from '../aircraft/gear';
 import type { Eye } from '../cabin/cabin';
+import type { Outside } from './air';
 import { CUT, FILM, type Shot, SHOTS, type Still, type Triple } from './shots';
 import type { Flight } from '../ipc';
 import {
   Axis,
+  Cartesian2,
   Cartesian4,
   CustomShader,
   LightingModel,
@@ -52,6 +54,7 @@ export class Craft {
   private gone = false;
   private readonly skin: CustomShader;
   private readonly lamps: Lamp[];
+  private readonly spots: ReturnType<typeof spotsOf>;
   private readonly length: number;
   private at: Triple | undefined;
   private to: Triple = [0, 0, 0];
@@ -62,6 +65,15 @@ export class Craft {
   ground = 0;
   /** Height above the ground, in meters. Low down the landing gear is out. */
   low = 1e4;
+  /** Height above the sea. Trails form in the cold far up. */
+  high = 0;
+  /** Lamps and trails as the eye sees them, for air.ts. */
+  readonly outside: Outside = {
+    ahead: new Cartesian3(1, 0, 0),
+    lamps: Array.from({ length: 10 }, () => new Cartesian4()),
+    trails: Array.from({ length: 4 }, () => new Cartesian4()),
+  };
+  private readonly openings: Triple[];
   /** From its wheels to the middle of the model. */
   readonly stands: number;
   private gear: Model | undefined;
@@ -88,6 +100,9 @@ export class Craft {
     this.skin = skinShader(spots);
     this.stands = standsOn(modelOf(flight.aircraft));
     this.lamps = lampsOf(spots);
+    const [mx = 0, my = 0, mz = 0] = spots.shift;
+    this.openings = spots.engines.slice(0, 4).map(([lip = 0, y = 0, z = 0, , end = 0]) => [(end || lip) + mx, -(z + mz), y + my]);
+    this.spots = spots;
     const [lip = 0, y = 0, z = 0, , end = 0] = spots.engines.toSorted((a, b) => Math.abs(b[2] ?? 0) - Math.abs(a[2] ?? 0))[0] ?? [];
     const [sx = 0, sy = 0] = spots.shift;
     // The model has its height second and its right side third.
@@ -180,6 +195,8 @@ export class Craft {
     this.dark = share;
   }
   private dark = 0;
+  /** How much of the sun is above the horizon, from 0 to 1. */
+  sun = 1;
 
   /** Back to how a camera is meant to be, when another one is chosen. */
   reset() {
@@ -225,11 +242,17 @@ export class Craft {
     const lamps = camera === 'flat' ? 0 : 0.5 + 0.5 * this.dark;
     // Up high less light comes back from above and below, and a photographer opens the lens a little.
     const open = 1 + 0.3 * Math.min(1, this.low / 9000);
-    for (const each of [model, this.open, this.gear, this.small]) if (each) each.lightColor = new Cartesian3(3.25 * open, 3.02 * open, 2.66 * open);
+    for (const each of [model, this.open, this.gear, this.small]) if (each) {
+        // Hardly any light comes from a night sky.
+        const sky = 1 - 0.93 * this.dark;
+        if (each.imageBasedLighting.imageBasedLightingFactor.x !== sky) each.imageBasedLighting.imageBasedLightingFactor = new Cartesian2(sky, sky);
+        each.lightColor = new Cartesian3(3.25 * open * this.sun, 3.02 * open * this.sun ** 1.15, 2.66 * open * this.sun ** 1.45);
+      }
     this.skin.setUniform('u_map', camera === 'flat' ? 1 : 0);
     this.skin.setUniform('u_lit', new Cartesian4(1, strobe, beacon, lamps));
     if (camera === 'flat' || camera === 'outside' || camera === 'free' || camera === 'inside') {
       this.at = undefined;
+      if (camera !== 'inside') this.shine(camera);
       return;
     }
 
@@ -302,6 +325,54 @@ export class Craft {
     Cartesian3.normalize(right, right);
     const up = Cartesian3.cross(right, direction, new Cartesian3());
     this.scene.camera.setView({ destination: eye, orientation: { direction, up } });
+    this.shine(camera);
+  }
+
+  /** What shines and what trails behind, from where the eye is now. */
+  private shine(view: Camera) {
+    const { outside, frame, spots } = this;
+    const eye = this.scene.camera.positionWC;
+    const t = performance.now() / 1000;
+    Matrix4.multiplyByPointAsVector(frame, Cartesian3.UNIT_X, outside.ahead);
+    const left = Matrix4.multiplyByPointAsVector(frame, Cartesian3.UNIT_Y, new Cartesian3());
+    const from = (at: Triple) => Cartesian3.subtract(Matrix4.multiplyByPoint(frame, new Cartesian3(...at), new Cartesian3()), eye, new Cartesian3());
+    const set = (into: InstanceType<typeof Cartesian4> | undefined, at: Triple, power: (toEye: Point) => number) => {
+      if (!into) return;
+      const rel = from(at);
+      const toEye = Cartesian3.negate(Cartesian3.normalize(rel, new Cartesian3()), new Cartesian3());
+      Cartesian4.fromElements(rel.x, rel.y, rel.z, view === 'flat' ? 0 : power(toEye), into);
+    };
+    // By day one hardly sees them, but the strobes.
+    const day = 1 - this.dark;
+    const steady = 0.9 - 0.62 * day;
+    const place = (lamp: Lamp | undefined): Triple => (lamp ? [lamp.at[0], -lamp.at[2], lamp.at[1]] : [0, 0, 0]);
+    const { lamps } = this;
+    const lit = (i: number) => lamps[i]?.lit(t) ?? 0;
+    const ahead = (toEye: Point) => Cartesian3.dot(toEye, outside.ahead);
+    const aside = (toEye: Point) => Cartesian3.dot(toEye, left);
+    const soft = (x: number) => Math.max(0, Math.min(1, x * 8 + 0.5));
+    // Red and green show from straight ahead to 20 degrees behind the wing, white to the rear, as the rules ask.
+    set(outside.lamps[0], place(lamps[0]), (e) => steady * soft(aside(e) + 0.02) * soft(ahead(e) + 0.34));
+    set(outside.lamps[1], place(lamps[1]), (e) => steady * soft(0.02 - aside(e)) * soft(ahead(e) + 0.34));
+    set(outside.lamps[2], place(lamps[2]), (e) => steady * soft(-0.34 - ahead(e)));
+    const strobe = (2.6 - 1.5 * day) * lit(3);
+    set(outside.lamps[3], place(lamps[3]), () => strobe);
+    set(outside.lamps[4], place(lamps[4]), () => strobe);
+    set(outside.lamps[5], place(lamps[2]), (e) => strobe * soft(0.3 - ahead(e)));
+    const beacon = (1.7 - 0.9 * day) * lit(5);
+    set(outside.lamps[6], place(lamps[5]), () => beacon);
+    set(outside.lamps[7], place(lamps[6]), () => beacon);
+    // Below 3,000 meters the landing lights are on, in the roots of the wings.
+    const low = Math.max(0, Math.min(1, (3050 - this.low) / 200));
+    const root = [this.length * 0.09, Math.max(spots.wide, 1.4) * 1.35, (spots.belly + (spots.shift[1] ?? 0)) * 0.55] as const;
+    for (const [i, side] of [1, -1].entries())
+      set(outside.lamps[8 + i], [root[0], root[1] * side, root[2]], (e) => low * (0.25 + 0.75 * this.dark) * (0.04 + 3.2 * Math.max(0, ahead(e)) ** 14));
+    const cold = Math.max(0, Math.min(1, (this.high - 8300) / 1100));
+    outside.trails.forEach((into, i) => {
+      const at = this.openings[i];
+      if (at) set(into, at, () => cold * 0.94);
+      else into.w = 0;
+    });
   }
 
   /** Looks from a place inside, which moves with the aircraft. */
@@ -313,6 +384,7 @@ export class Craft {
       destination: Matrix4.multiplyByPoint(this.frame, new Cartesian3(...at), new Cartesian3()),
       orientation: { direction: turned(to), up: turned(up) },
     });
+    this.shine('inside');
   }
 
   /** The camera keeps level while the aircraft banks. */
@@ -416,6 +488,15 @@ function skinShader(spots: ReturnType<typeof spotsOf>): CustomShader {
       material.emissive += s.color * (1.0 - s.metal) * vec3(0.10, 0.11, 0.115) * smoothstep(0.42, 0.0, up) * s.open * (1.0 - 0.95 * u_night);
       // On a map it is seen as if lit from everywhere.
       material.emissive += s.color * 0.62 * u_map;
+      // The moon and the lights of the land.
+      float moon = max(dot(facing, czm_viewRotation * normalize(normalize(czm_viewerPositionWC) + vec3(0.5, -0.4, 0.1))), 0.0);
+      material.emissive += s.color * (vec3(0.0030, 0.0036, 0.0050) + vec3(0.0150, 0.0170, 0.0220) * moon * moon + vec3(0.0060, 0.0045, 0.0030) * (1.0 - up)) * u_night * (1.0 - u_map);
+      // Lamps on the tailplane light the emblem on the fin, and others the root of the wing with the side beside it.
+      float fin = smoothstep(u_top.y - 0.2, u_top.y + 0.6, p.y) * (1.0 - smoothstep(0.9, 1.4, abs(p.z))) * smoothstep(11.0, 7.0, p.x - u_tail.x);
+      float over = (p.y - u_top.y) / max(u_body.y * 3.2, 1.0);
+      material.emissive += s.color * vec3(1.0, 0.95, 0.86) * fin * (0.34 * exp(-pow((over - 0.40) * 1.5, 2.0)) + 0.03) * u_night * (1.0 - u_map);
+      float beside = exp(-pow((p.x - u_top.x - 5.0) / 9.0, 2.0)) * (kind == 0 ? smoothstep(0.1, 0.8, abs(n.z)) * 0.5 : 0.30 * smoothstep(12.0, 3.0, abs(p.z)));
+      material.emissive += s.color * vec3(1.0, 0.94, 0.84) * beside * 0.10 * u_night * (1.0 - u_map);
       if (kind == 0 && !gl_FrontFacing) {
         // Hairlines between triangles show the far wall from inside. It has the same colors, but no light.
         material.emissive = material.diffuse * 0.6 * (1.0 - 0.95 * u_night);

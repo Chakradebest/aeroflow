@@ -88,7 +88,7 @@ The Earth starts above the user's time zone. AeroFlow never asks for a location.
 ## Aircraft and cabins
 
 Aircraft come from open models by the scripts in `tools/aircraft`, and cabins from `tools/blender`. Both can be
-made again. Blender path traces the light of cabins and bakes it into vertex colors.
+made again. Blender path traces the light of cabins and keeps it in pictures, `public/cabin/*-light.webp`.
 
 - **Surfaces of aircraft** are worked out per pixel in `aircraft/skin.ts`, one shader for three.js and CesiumJS:
   metal, joints, waves in the sheets, fans, windows and grime. `tools/aircraft/spots.py` measured where engines,

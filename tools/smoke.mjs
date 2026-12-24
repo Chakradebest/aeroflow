@@ -387,7 +387,7 @@ const checks = {
       await app.click('Live radar');
       await app.click('Demonstration');
       await until('two aircraft', async () => (await app.text()).includes('2 aircraft'));
-      assert.ok(!(await app.text()).includes('made up'), 'no longer a demonstration');
+      await until('the end of the demonstration', async () => !(await app.text()).includes('made up'));
       assert.match(await app.text(), /42 requests left today/);
       await app.run(`document.querySelector('#radar-text').focus()`);
       await app.type('klm1023');
@@ -439,7 +439,16 @@ const checks = {
     await app.click('Cabins and seats');
     await until('the cabin', () => app.run(`globalThis.aeroflowCabin?.state.shown === 'KL 787-9 0'`), 20_000);
     const sit = (id) => app.run(`document.querySelector('[data-seat="${id}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
-    const eye = async () => (await sleep(1500), app.run('aeroflowCabin.state.eye'));
+    const eye = async () => {
+      // Until it sits still. On a busy computer that takes longer.
+      let last;
+      for (;;) {
+        await sleep(900);
+        const now = await app.run('aeroflowCabin.state.eye');
+        if (last && Math.hypot(now.x - last.x, now.y - last.y) < 0.02) return now;
+        last = now;
+      }
+    };
     await sit('1A');
     const front = await eye();
     await sit('30K');
@@ -731,10 +740,40 @@ const checks = {
     await until('the window again', () => app.run('innerHeight < screen.height - 1'));
     return app;
   },
+
+  // Needs the internet. A long flight, with the map on Night: there must be land and houses all the same, and the
+  // picture must not stop while the photos on the roofs get sharper.
+  'take-off with real land': async (port) => {
+    const folder = newFolder();
+    const first = await launch({ folder, port });
+    await sleep(1200);
+    await first.kill();
+    const place = (code, lat, lon) => ({ code, city: code, name: code, lat, lon });
+    const row = JSON.parse(sessionRow({ secs: 36_000, left: 35_975 }));
+    const flight = { number: 'XX9', airline: 'KL', airlineName: 'KLM', aircraft: 'Boeing 787-10', cabin: 'business', seat: 'window', from: place('AMS', 52.3086, 4.7639), to: place('CEI', 19.9523, 99.8829) };
+    sql(folder, (db) => {
+      const keep = db.prepare('INSERT OR REPLACE INTO kept VALUES (?, ?)');
+      keep.run('preferences', JSON.stringify({ online: true, mapMode: 'night', touchSounds: false, momentSounds: false, crew: false }));
+      keep.run('session', JSON.stringify({ ...row, flight }));
+    });
+    const app = await launch({ folder, port });
+    await app.click('Active flight, in progress');
+    await until('the cameras', () => app.run(`!!document.querySelector('.view-choice')`));
+    await app.run(`(() => { const s = document.querySelector('select[aria-label="Camera"]');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'rear'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await until('houses', () => app.run('globalThis.aeroflowWorld?.state.buildings > 3'), 60_000);
+    assert.ok((await app.run('aeroflowWorld.state.layers')) >= 3, 'photos of the ground lie on it');
+    await until('the climb', () => app.run('aeroflowWorld.state.pose.above > 250'), 90_000);
+    const before = await app.run('aeroflowWorld.state.pose.flown');
+    await sleep(3000);
+    assert.ok((await app.run('aeroflowWorld.state.pose.flown')) > before, 'it is still drawn');
+    assert.equal(await app.run(`document.querySelector('.flight-problem')?.textContent ?? ''`), '');
+    return app;
+  },
 };
 
 // The longest first, so the lanes end at about the same time.
-const LONGEST = ['route', 'earth', 'recovery'];
+const LONGEST = ['take-off with real land', 'route', 'earth', 'recovery'];
 const queue = Object.entries(checks)
   .filter(([name]) => name.includes(only))
   .sort(([a], [b]) => rank(a) - rank(b));

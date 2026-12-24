@@ -28,6 +28,12 @@ const COLORS: Record<string, Colors> = {
 export const colorsOf = (airline: string): Colors => COLORS[airline] ?? (COLORS.KL as Colors);
 
 export type Mood = 'day' | 'evening' | 'night';
+/** In flight the cabin's light goes with the sun. */
+export const moodUnder = (height: number): Mood => (height > 7 ? 'day' : height > -7 ? 'evening' : 'night');
+/** Where the sun stands in a cabin that is only looked at. */
+export const SUN_IN: Record<Mood, { height: number; direction: number }> = {
+  day: { height: 31, direction: 127 }, evening: { height: 5, direction: 115 }, night: { height: -24, direction: 127 },
+};
 export const MOODS: Record<Mood, { label: string; lamp: string; lamps: number; mood: number; screens: number }> = {
   day: { label: 'Day', lamp: '#ffeedb', lamps: 0.86, mood: 0.10, screens: 1 },
   evening: { label: 'Evening', lamp: '#ffc68c', lamps: 0.5, mood: 0.8, screens: 0.85 },

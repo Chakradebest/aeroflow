@@ -1,0 +1,237 @@
+/* Colors, --tint-share, --frost and --motion are set by theme/themes.ts. */
+:root {
+  --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  /* Drawn for Airbus cockpit displays. Only for times and other readings. */
+  --font-figures: "B612 Mono", "Cascadia Mono", Consolas, monospace;
+
+  --radius-control: 0.625rem;
+  --radius-pane: 1.375rem;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Overshoots a little, as something soft would. For glass only. */
+  --ease-liquid: linear(0, 0.06, 0.21 8%, 0.58 17%, 0.86 26%, 1.01 35%, 1.045 43%, 1.04 52%, 1.01 68%, 1);
+  --quick: calc(140ms * var(--motion, 1));
+  --standard: calc(260ms * var(--motion, 1));
+  --slow: calc(620ms * var(--motion, 1));
+
+  --rail: 4rem;
+  --gap: 1rem;
+  --title-bar: 2.5rem;
+
+  --line: color-mix(in srgb, var(--text) 13%, transparent);
+  --fill: color-mix(in srgb, var(--text) 8%, transparent);
+  --fill-strong: color-mix(in srgb, var(--text) 14%, transparent);
+  --control-line: color-mix(in srgb, var(--text) 52%, var(--tint));
+}
+
+:root[data-scheme="dark"] {
+  color-scheme: dark;
+}
+:root[data-scheme="light"] {
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  background: var(--canvas, #070b14);
+  color: var(--text);
+  font: 400 0.875rem / 1.25rem var(--font-text);
+  cursor: default;
+  user-select: none;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  text-wrap: balance;
+}
+h1 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+h2 {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  background: none;
+  cursor: default;
+}
+::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+svg.lucide {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 1.6;
+  flex: none;
+}
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.end {
+  justify-content: flex-end;
+}
+.quiet,
+.hint {
+  color: var(--quiet);
+}
+.hint {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.figure {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.colon {
+  /* The font draws it at the left of its cell. */
+  margin-right: -0.34em;
+  font-style: normal;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The sky, with the Earth in it. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(90% 70% at 62% 100%, color-mix(in oklab, var(--air) 15%, transparent), transparent),
+    var(--canvas);
+}
+.backdrop[data-light="true"] {
+  background: linear-gradient(
+    color-mix(in oklab, var(--air) 40%, var(--canvas)),
+    var(--canvas) 45%,
+    color-mix(in oklab, white 45%, var(--canvas))
+  );
+}
+.backdrop canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity calc(900ms * var(--motion, 1)) ease;
+}
+.backdrop canvas[data-visible="true"] {
+  opacity: 1;
+}
+
+.title-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5;
+  height: var(--title-bar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 1.5rem;
+}
+.title-bar-name {
+  font: 600 0.8125rem var(--font-display);
+}
+.window-buttons {
+  display: flex;
+  height: 100%;
+}
+.window-buttons button {
+  width: 2.875rem;
+  display: grid;
+  place-items: center;
+}
+.window-buttons button:hover {
+  background: var(--fill-strong);
+}
+.window-buttons .close:hover {
+  background: #c42b1c;
+  color: white;
+}
+.window-buttons ::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+svg.lucide {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+.window-buttons button:focus-visible {
+  outline-offset: -2px;
+}
+
+.screen {
+  position: fixed;
+  inset: var(--title-bar) 0 0 calc(var(--rail) + var(--gap) * 2);
+  padding: 0.5rem var(--gap) var(--gap) 0;
+  /* The Earth between the panes stays within reach of the pointer. */
+  pointer-events: none;
+}
+.screen > * > *,
+.screen > .glass {
+  pointer-events: auto;
+}
+
+.failed {
+  max-width: 34rem;
+  margin: 18vh auto;
+  display: grid;
+  gap: 0.75rem;
+  --tint: #15181f;
+  --text: #f4f6f9;
+  --quiet: #bac1cc;
+  --accent: #8fbcff;
+  --on-accent: #000;
+  user-select: text;
+}
+
+/* Windows contrast themes bring their own colors. */
+@media (forced-colors: active) {
+  .backdrop canvas {
+    display: none;
+  }
+}

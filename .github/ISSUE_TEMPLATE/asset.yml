@@ -1,0 +1,16 @@
+name: Asset
+description: Offer an aircraft, cabin, livery, sound or theme
+labels: [asset]
+body:
+  - type: textarea
+    id: asset
+    attributes: { label: What is it? }
+    validations: { required: true }
+  - type: input
+    id: origin
+    attributes: { label: Who made it, and where does it come from? }
+    validations: { required: true }
+  - type: input
+    id: license
+    attributes: { label: Under which license may AeroFlow redistribute it? }
+    validations: { required: true }

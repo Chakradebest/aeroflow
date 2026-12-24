@@ -1,0 +1,44 @@
+{
+  "name": "aeroflow",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Focus sessions that feel like a flight around the world.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "app": "tauri dev",
+    "app:build": "tauri build",
+    "smoke": "node tools/smoke.mjs",
+    "app:debug": "tauri build --debug --no-bundle"
+  },
+  "dependencies": {
+    "@cesium/engine": "^26.7.0",
+    "@fontsource/b612-mono": "^5.3.1",
+    "@mapbox/vector-tile": "^3.0.0",
+    "@tauri-apps/api": "2.13",
+    "earcut": "^3.3.0",
+    "lucide-react": "^1.96.0",
+    "pbf": "^5.2.1",
+    "react": "19.3",
+    "react-dom": "19.3",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13",
+    "@types/earcut": "^3.0.0",
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "6.4",
+    "typescript": "7.1",
+    "vite": "8.4",
+    "vitest": "5.1"
+  }
+}

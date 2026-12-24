@@ -1,0 +1,16 @@
+# Changelog
+
+## Unreleased
+
+- Explore Earth, drawn by CesiumJS: terrain, 3D buildings with photo roofs, aerial photos, four map styles
+- The view from the aircraft, full screen, and switches for names, airports, borders and roads
+- Photo cities with a key of your own
+- Create flight: airport search, 13 airlines with their fleets, range warnings, cabins and real-time length
+- Boarding pass with a scannable barcode, and boarding
+- Routes drawn on the Earth, with the flight's stage, altitude and distance
+- FlightLog entries keep their route and the distance flown
+- First version of the app: window, navigation, Home, Active flight, FlightLog and Settings
+- Focus timer with countdown, open-ended and Pomodoro sessions, and recovery after a crash
+- Theme engine with seven themes, and liquid, frosted and solid surfaces
+- 3D Earth with 8K imagery, clouds, city lights, scattering air and the real position of the sun
+- Tray icon, notifications, fullscreen, and a window that remembers its place

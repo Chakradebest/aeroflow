@@ -1,0 +1,33 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Everything the main window may ask of the backend.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-boot",
+    "allow-preferences-save",
+    "allow-preferences-export",
+    "allow-preferences-import",
+    "allow-session-start",
+    "allow-session-pause",
+    "allow-session-resume",
+    "allow-session-restart",
+    "allow-session-end",
+    "allow-summary",
+    "allow-log-page",
+    "allow-open-data-folder",
+    "allow-keys",
+    "allow-key-set",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:window:allow-is-maximized",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-show"
+  ]
+}

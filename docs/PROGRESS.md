@@ -1,0 +1,83 @@
+# Progress
+
+Updated 23 December 2026.
+
+## Milestone 1: foundation
+
+Checked automatically, in the real app:
+
+- [x] Take off, pause, resume, restart, end early
+- [x] Lands on time while minimized, while the interface is frozen, and while closed to the tray
+- [x] Goes on after a crash, and asks after a long absence
+- [x] Settings apply at once and survive a restart, even when closed right after a change
+- [x] All 12 screens open by mouse, and fit from 760 × 560 to 2560 × 1400
+- [x] Fullscreen and keyboard shortcuts
+- [x] Day and night on the Earth follow the clock while the app stays open
+- [x] A damaged data file is reported and left alone
+
+Checked by unit tests: time arithmetic, clock changes, Pomodoro blocks, streaks, weeks, storage,
+settings import, contrast in every theme, the lens, and the sun against almanac sunrise and
+sunset times in four cities.
+
+Built, but only to be checked by hand:
+
+- [ ] What notifications look like in the installed app
+- [ ] Export and import through the file dialogs
+- [ ] The tray menu
+- [ ] The window's position after a restart, and several monitors
+- [ ] Screen readers and Windows contrast themes
+- [ ] Performance on an RTX 3050 or 4050. Measured so far: integrated Intel graphics in an RTX 5080
+      laptop, 1707 × 1019 at 150%, where every setting stayed above 200 frames per second
+
+## Milestone 2: flight creation
+
+Checked automatically, in the real app:
+
+- [x] Plan a route by keyboard, get the boarding pass, board, fly and land
+- [x] The route, airline and distance arrive in the FlightLog
+- [x] The boarding pass fits in the smallest window
+
+Checked by unit tests: airport search with accents and codes, great-circle distances and the date line,
+flight stages, fleets that only name known aircraft and airports, swapping an aircraft that can't get
+there, the barcode, and data from the first version.
+
+Waiting for later milestones, and not shown as if they worked:
+
+- Livery and starting camera: Milestone 5, with the aircraft models
+- Seat numbers and seat maps: Milestone 6. Until then you choose window, middle or aisle
+- Sound during the flight: Milestone 7
+- Saved and favorite routes: Milestone 8
+
+## Milestone 3: the Earth up close
+
+Checked automatically, in the real app:
+
+- [x] No request leaves the computer before Online maps is turned on
+- [x] Buildings and credits arrive, names can be hidden, full screen shows only the picture
+- [x] A key reaches the service, but never the interface or the settings file
+
+Measured over Manhattan on an RTX 5080 laptop at 1707 × 1019 and 150%: 71 to 98 frames per second
+standing still, 65 while turning.
+
+- [ ] Photo cities with a real Google or Cesium key. Tested against a stand-in only
+- [ ] Speed on an RTX 3050 or 4050
+
+## Known limits
+
+- Sharp photos cover the Netherlands, United States, Switzerland, Austria, Spain, France, the Czech
+  Republic and Japan. Elsewhere the ground comes from space, at 10 meters per pixel.
+- In a short session the aircraft covers its route far faster than a real one, so the ground below can
+  stay coarse. "Fly in real time" looks best.
+
+- Unconfirmed cabins, so Economy only: Delta 757-200, 767-300ER and A350-900, American 737 MAX 8,
+  TUI Airways 737 MAX 8, and all Corendon aircraft.
+- The fleets of Corendon and TUI are from August 2025, the newest that the source has.
+- No range was found for the A321-100 and 737-900.
+- Times on the boarding pass are in your own time zone.
+
+- Milestones 4 to 9 aren't built. Their screens say so.
+- Clouds are one typical day, not today's weather.
+- Home shows no favorite aircraft, saved routes or achievements, because those don't exist yet.
+- The 8K pictures take about 300 MB of graphics memory, by calculation. Low quality takes far less.
+- In windows narrower than 992 px, or lower than 640 px, Home leaves out the day's figures.
+- Windows only. The app isn't signed, so Windows warns when it's installed.

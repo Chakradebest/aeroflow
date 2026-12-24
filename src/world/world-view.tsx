@@ -1,0 +1,126 @@
+import { type PointerEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { Flight, Session } from '../ipc';
+import { current, useKeys, usePreferences, useTheme } from '../lib/state';
+import { elapsedMs } from '../lib/time';
+import { motionOf } from '../theme/themes';
+import type { Look, View, World } from './world';
+
+/** CesiumJS is large, so it is only loaded once someone comes close. */
+async function load() {
+  (globalThis as { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL = '/cesium/';
+  return (await import('./world')).World;
+}
+
+/** Where the eye was, for coming back to it. */
+let last: View | undefined;
+
+export function WorldView({
+  look,
+  start,
+  flight,
+  onView,
+  onProblem,
+  ref,
+}: {
+  look: Look;
+  start: View;
+  /** Looks out of this flight, instead of moving freely. */
+  flight?: { flight: Flight; session: Session };
+  onView?: (view: View) => void;
+  onProblem?: (text: string) => void;
+  ref?: Ref<World | null>;
+}) {
+  const place = useRef<HTMLDivElement>(null);
+  const credits = useRef<HTMLDivElement>(null);
+  const [world, setWorld] = useState<World | null>(null);
+  useImperativeHandle(ref, () => world as World, [world]);
+  const preferences = usePreferences();
+  const { online, earthQuality, frameRate } = preferences;
+  const { google, cesium } = useKeys();
+  const theme = useTheme();
+  const latest = useRef({ onView, onProblem, flight, start });
+  latest.current = { onView, onProblem, flight, start };
+
+  // These can't be changed on a running world, so they make a new one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `preferences` only for motion.
+  useEffect(() => {
+    let made: World | undefined;
+    let gone = false;
+    const motion = motionOf(preferences, document.documentElement.dataset.still === 'true');
+    load()
+      .then((Maker) => {
+        if (gone || !place.current || !credits.current) return;
+        made = new Maker(
+          place.current,
+          {
+            online,
+            cities: google ? 'google' : cesium ? 'cesium' : null,
+            quality: earthQuality,
+            frameRate,
+            motion,
+            theme,
+            credits: credits.current,
+          },
+          {
+            view: (view) => {
+              if (!latest.current.flight) last = view;
+              latest.current.onView?.(view);
+            },
+            problem: (text) => latest.current.onProblem?.(text),
+          },
+        );
+        if (!latest.current.flight) made.stand(last ?? latest.current.start);
+        setWorld(made);
+        // For the checks in tools/smoke.mjs.
+        (globalThis as { aeroflowWorld?: World }).aeroflowWorld = made;
+      })
+      .catch((error) => {
+        console.error(error);
+        latest.current.onProblem?.("The close-up Earth can't be drawn on this computer.");
+      });
+    return () => {
+      gone = true;
+      setWorld(null);
+      made?.destroy();
+    };
+  }, [online, google, cesium, earthQuality, frameRate, theme]);
+
+  useEffect(() => world?.show(look), [world, look]);
+
+  // The title bar lies over bright photos now.
+  useEffect(() => {
+    document.documentElement.dataset.world = 'true';
+    return () => {
+      delete document.documentElement.dataset.world;
+    };
+  }, []);
+
+  const inFlight = flight !== undefined;
+  const route = flight ? `${flight.flight.number} ${flight.session.startedAt}` : '';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `route` stands for the flight.
+  useEffect(() => {
+    if (!world || !flight) return;
+    world.fly(flight.flight, () => {
+      // Read afresh, so a pause holds the aircraft at once.
+      const session = current().session ?? latest.current.flight?.session;
+      return session?.totalSecs ? elapsedMs(session, Date.now()) / 1000 / session.totalSecs : 0;
+    });
+    return () => world.fly(null);
+  }, [world, route]);
+
+  const drag = (event: PointerEvent) => {
+    if (inFlight && event.buttons === 1) world?.glanceBy(event.movementX, event.movementY);
+  };
+  return (
+    <div
+      className="world"
+      data-ready={world !== null}
+      onPointerDown={(event) => inFlight && event.currentTarget.setPointerCapture(event.pointerId)}
+      onPointerMove={drag}
+      onWheel={(event) => inFlight && world?.raiseBy(event.deltaY > 0 ? 1.12 : 1 / 1.12)}
+    >
+      <div ref={place} className="world-canvas" />
+      <div ref={credits} className="world-credits" />
+    </div>
+  );
+}

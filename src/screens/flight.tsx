@@ -1,0 +1,268 @@
+import { Globe, Mountain, Pause, PlaneLanding, Play, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { Confirm } from '../components/controls';
+import { Figures } from '../components/figures';
+import { Glass } from '../glass/glass';
+import { api, type Phase, type Session } from '../ipc';
+import {
+  attempt,
+  change,
+  lookOutside,
+  open,
+  useLanded,
+  useOutside,
+  usePreferences,
+  useSession,
+} from '../lib/state';
+import { FullscreenButton } from '../shell/fullscreen';
+import type { Look } from '../world/world';
+import { WorldView } from '../world/world-view';
+import { clock, clockSeconds, duration, elapsedMs, positionAt, timeOfDay } from '../lib/time';
+import { useNow } from '../lib/use-now';
+import { FlightCard } from './flight-card';
+
+const PHASES: Record<Phase['kind'], string> = {
+  focus: 'Focus',
+  shortBreak: 'Short break',
+  longBreak: 'Long break',
+};
+
+export function FlightScreen() {
+  const session = useSession();
+  return session ? <InFlight session={session} /> : <OnGround />;
+}
+
+function OnGround() {
+  const landed = useLanded();
+  return (
+    <div className="centered">
+      <Glass className="notice">
+        <h1>
+          {landed?.flight
+            ? `Welcome to ${landed.flight.to.city}`
+            : landed
+              ? "You've landed"
+              : 'No flight in progress'}
+        </h1>
+        <p>
+          {landed
+            ? `${duration(landed.focusSecs)} of focus${landed.task ? ` on ${landed.task}` : ''}, logged at ${timeOfDay(landed.endedAt)}.`
+            : 'Start one from Home, or choose a destination.'}
+        </p>
+        <div className="row">
+          <button type="button" className="button primary" onClick={() => open('create')}>
+            {landed ? 'Plan another' : 'Create flight'}
+          </button>
+          {landed && (
+            <button type="button" className="button" onClick={() => open('log')}>
+              Open FlightLog
+            </button>
+          )}
+        </div>
+      </Glass>
+    </div>
+  );
+}
+
+/** The outline of a cabin window, starting at the top and running clockwise. */
+const WINDOW = 'M150 4 A146 146 0 0 1 296 150 V270 A146 146 0 0 1 4 270 V150 A146 146 0 0 1 150 4';
+
+const OUTSIDE: Look = {
+  mode: 'satellite',
+  buildings: true,
+  places: false,
+  airports: false,
+  borders: false,
+  roads: false,
+  realLight: false,
+};
+/** Not used in flight, where the aircraft decides. */
+const ANYWHERE = { lon: 0, lat: 0, height: 10_000 };
+
+function InFlight({ session }: { session: Session }) {
+  const outside = useOutside() && session.flight !== null;
+  const { online } = usePreferences();
+  const paused = session.pausedAt !== null;
+  const now = useNow(!paused);
+  const [problem, setProblem] = useState('');
+  const [asking, setAsking] = useState<'end' | 'restart' | 'online'>();
+
+  const elapsed = elapsedMs(session, now);
+  const position = positionAt(session.phases, elapsed);
+  const seconds = clockSeconds(session, now);
+  const share = position ? position.into / (position.phase.secs * 1000) : undefined;
+  const phase = position ? PHASES[position.phase.kind] : 'Focus';
+  const landing =
+    session.totalSecs === null ? undefined : now + session.totalSecs * 1000 - elapsed;
+  const logged = elapsed >= 60_000 || session.totalSecs === null;
+
+  const act = async (work: Promise<unknown>) => {
+    setAsking(undefined);
+    await attempt(work);
+  };
+  const end = async () => {
+    setAsking(undefined);
+    const done = await attempt(api.end());
+    if (done !== undefined) open('home');
+  };
+
+  return (
+    <div className="in-flight" data-paused={paused} data-route={session.flight !== null} data-outside={outside}>
+      {outside && session.flight && (
+        <WorldView look={OUTSIDE} start={ANYWHERE} flight={{ flight: session.flight, session }} onProblem={setProblem} />
+      )}
+      {outside && problem && (
+        <p className="flight-problem" role="alert">
+          {problem} Your flight goes on.
+        </p>
+      )}
+      <h1>{session.task || 'Focus flight'}</h1>
+      <Glass className="window">
+        <svg viewBox="0 0 300 424" className="window-progress" aria-hidden="true">
+          <path d={WINDOW} pathLength="1" />
+          {share !== undefined && (
+            <path d={WINDOW} pathLength="1" className="done" style={{ strokeDashoffset: 1 - share }} />
+          )}
+        </svg>
+        <p className="window-phase">{paused ? 'On hold' : phase}</p>
+        <time className="window-clock" role="timer" data-long={seconds >= 3600}>
+          <Figures>{clock(seconds)}</Figures>
+        </time>
+        <p className="window-landing">
+          {landing === undefined
+            ? `Since ${timeOfDay(session.startedAt)}`
+            : paused
+              ? 'Landing time on hold'
+              : `Lands at ${timeOfDay(landing)}`}
+        </p>
+      </Glass>
+      {session.phases.length > 1 && position && (
+        <ol className="phases" aria-label="Blocks of this flight">
+          {session.phases.map((block, index) => (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: blocks never move.
+              key={index}
+              data-kind={block.kind}
+              aria-current={index === position.index ? 'step' : undefined}
+              title={`${PHASES[block.kind]}, ${duration(block.secs)}`}
+              style={{ flexGrow: block.secs }}
+            >
+              <i
+                style={{
+                  width: `${index < position.index ? 100 : index > position.index ? 0 : (share ?? 0) * 100}%`,
+                }}
+              />
+            </li>
+          ))}
+        </ol>
+      )}
+      {session.interrupted ? (
+        <Glass className="notice small">
+          <AwayNotice session={session} />
+        </Glass>
+      ) : (
+        <Glass className="flight-bar" role="toolbar" aria-label="Flight">
+          <button
+            type="button"
+            className="button primary large"
+            aria-keyshortcuts="Space"
+            onClick={() => void act(paused ? api.resume() : api.pause())}
+          >
+            {paused ? <Play /> : <Pause />}
+            {paused ? 'Resume' : 'Pause'}
+          </button>
+          <button type="button" className="button quiet large" onClick={() => setAsking('restart')}>
+            <RotateCcw />
+            Restart
+          </button>
+          <button type="button" className="button quiet large" onClick={() => setAsking('end')}>
+            <PlaneLanding />
+            End flight
+          </button>
+          {session.flight && (
+            <button
+              type="button"
+              className="button quiet large"
+              onClick={() => {
+                if (!outside && !online) setAsking('online');
+                else lookOutside(!outside);
+              }}
+            >
+              {outside ? <Globe /> : <Mountain />}
+              {outside ? 'Globe' : 'Look outside'}
+            </button>
+          )}
+          <FullscreenButton />
+        </Glass>
+      )}
+      {session.flight && session.totalSecs !== null && (
+        <FlightCard flight={session.flight} share={elapsed / 1000 / session.totalSecs} />
+      )}
+      {asking === 'end' && (
+        <Confirm
+          title="End this flight?"
+          body={
+            logged
+              ? 'What you did so far goes in your FlightLog.'
+              : "It's under a minute, so it won't be logged."
+          }
+          action="End flight"
+          onConfirm={() => void end()}
+          onCancel={() => setAsking(undefined)}
+        />
+      )}
+      {asking === 'online' && (
+        <Confirm
+          title="Look outside with online maps?"
+          body="Photos, terrain and buildings come from public map services. They see your IP address and which places you fly over."
+          action="Turn on online maps"
+          cancel="Not now"
+          onConfirm={() => {
+            setAsking(undefined);
+            change({ online: true });
+            lookOutside(true);
+          }}
+          onCancel={() => setAsking(undefined)}
+        />
+      )}
+      {asking === 'restart' && (
+        <Confirm
+          title="Start again from the beginning?"
+          body={`The ${clock(Math.floor(elapsed / 1000))} so far won't be logged.`}
+          action="Restart"
+          onConfirm={() => void act(api.restart())}
+          onCancel={() => setAsking(undefined)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Shown when AeroFlow was closed during a session. Only the user knows if they went on. */
+export function AwayNotice({ session }: { session: Session }) {
+  const since = session.pausedAt ?? session.lastSeen;
+  const resume = async (countAway: boolean) => {
+    if ((await attempt(api.resume(countAway))) !== undefined) open('flight');
+  };
+  return (
+    <div className="away">
+      <p>
+        AeroFlow was closed at {timeOfDay(since)}
+        {onDay(since)}. Your flight has been on hold since.
+      </p>
+      <div className="row">
+        <button type="button" className="button primary" onClick={() => void resume(false)}>
+          Resume flight
+        </button>
+        <button type="button" className="button" onClick={() => void resume(true)}>
+          Count the time away
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const onDay = (ms: number) =>
+  new Date(ms).toDateString() === new Date().toDateString()
+    ? ''
+    : ` on ${new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;

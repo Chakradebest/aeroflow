@@ -1,0 +1,457 @@
+/**
+ * The Earth up close, drawn by CesiumJS. It takes over from earth/earth.ts where a single
+ * picture isn't enough. Without permission to go online it only uses what is built in.
+ */
+import {
+  Cartesian2,
+  Cartesian3,
+  Cartographic,
+  CesiumWidget,
+  CreditDisplay,
+  type Cesium3DTileset,
+  Color,
+  Credit,
+  CustomHeightmapTerrainProvider,
+  createGooglePhotorealistic3DTileset,
+  DirectionalLight,
+  DynamicAtmosphereLightingType,
+  EllipsoidTerrainProvider,
+  GoogleMaps,
+  HeadingPitchRoll,
+  ImageryLayer,
+  Ion,
+  Matrix4,
+  Math as CesiumMath,
+  Resource,
+  type Scene,
+  SunLight,
+  Transforms,
+  WebMercatorTilingScheme,
+} from './cesium';
+import { subsolarPoint } from '../earth/sun';
+import { statusAt } from '../flight/route';
+import type { Flight, Preferences } from '../ipc';
+import type { Theme } from '../theme/themes';
+import { air } from './air';
+import { Buildings } from './buildings';
+import { localPicture, MapLayer, nightPicture, PhotoLayer, PictureLayer } from './imagery';
+import { Names } from './names';
+import { work } from './pool';
+import { NASA_CREDIT, TERRAIN_CREDIT } from './sources';
+
+export type Mode = 'satellite' | 'map' | 'terrain' | 'night' | 'minimal' | 'cities';
+
+export interface Look {
+  mode: Mode;
+  buildings: boolean;
+  /** Towns, districts and countries. */
+  places: boolean;
+  airports: boolean;
+  borders: boolean;
+  roads: boolean;
+  /** The real position of the sun, also from nearby. Otherwise it is always day down there. */
+  realLight: boolean;
+}
+
+export interface Options {
+  online: boolean;
+  /** Which photo cities may be used, by whose key. */
+  cities: 'google' | 'cesium' | null;
+  quality: Preferences['earthQuality'];
+  frameRate: number;
+  motion: number;
+  theme: Theme;
+  credits: HTMLElement;
+}
+
+export interface View {
+  lon: number;
+  lat: number;
+  /** Of the eye, above the sea. */
+  height: number;
+}
+
+const QUALITY = {
+  low: { pixels: 0.75, error: 3.5, buildings: 1, msaa: 1, shadows: 0 },
+  medium: { pixels: 1, error: 2.8, buildings: 1.5, msaa: 2, shadows: 0 },
+  high: { pixels: 1.5, error: 2.1, buildings: 2.5, msaa: 4, shadows: 2048 },
+  ultra: { pixels: 2, error: 1.5, buildings: 3.5, msaa: 4, shadows: 4096 },
+} as const;
+
+/** Buildings are too small to see from higher up. */
+const BUILDINGS_BELOW = 9_000;
+/** From here on up, day and night are always real. */
+const REAL_LIGHT_ABOVE = 2_500_000;
+
+/** East, north and up: sunlight from the southeast, halfway up the sky. */
+const DOWNWARD = new Cartesian3(-0.62, 0.5, -0.6);
+
+export class World {
+  private readonly widget: CesiumWidget;
+  private readonly scene: Scene;
+  private readonly buildings: Buildings;
+  private readonly names: Names;
+  private readonly sunlight = new SunLight();
+  private readonly daylight = new DirectionalLight({ direction: new Cartesian3(0, 0, -1), intensity: 1.4 });
+  private look: Look | undefined;
+  private cities: Cesium3DTileset | undefined;
+  private flight: { flight: Flight; share: () => number } | undefined;
+  /** Where the user looks in flight, relative to straight ahead. */
+  private glance = { heading: 0, pitch: 0, raise: 1 };
+  private floor = 0;
+  private seen = '';
+  private readonly timer: number;
+  private gone = false;
+  private readonly quality;
+
+  constructor(
+    container: HTMLElement,
+    private readonly options: Options,
+    private readonly tell: {
+      view: (view: View) => void;
+      problem: (text: string) => void;
+    },
+  ) {
+    this.quality = QUALITY[options.quality];
+    // Nothing asks Cesium's own service unless the user brought a key for it.
+    Ion.defaultAccessToken = '';
+    // The logo is for Cesium's own service. The library itself is named in the same place.
+    if (options.cities !== 'cesium')
+      CreditDisplay.cesiumCredit = new Credit('<a href="https://cesium.com/cesiumjs/" target="_blank">CesiumJS</a>', true);
+    this.widget = new CesiumWidget(container, {
+      baseLayer: false,
+      scene3DOnly: true,
+      showRenderLoopErrors: false,
+      useBrowserRecommendedResolution: false,
+      msaaSamples: this.quality.msaa,
+      // Moving through a city at 30 frames per second looks like stuttering.
+      targetFrameRate: Math.max(60, options.frameRate),
+      // Standing still costs nothing: a frame is only drawn when something changes.
+      requestRenderMode: true,
+      maximumRenderTimeChange: Number.POSITIVE_INFINITY,
+      shadows: this.quality.shadows > 0,
+      creditContainer: options.credits,
+      terrainProvider: options.online ? terrain() : new EllipsoidTerrainProvider(),
+      contextOptions: { webgl: { powerPreference: 'high-performance' } },
+    });
+    this.widget.resolutionScale = Math.min(1, this.quality.pixels / devicePixelRatio);
+    const { scene } = this.widget;
+    this.scene = scene;
+    const { globe } = scene;
+    globe.enableLighting = true;
+    globe.maximumScreenSpaceError = this.quality.error;
+    globe.baseColor = Color.fromCssColorString('#0c1f3a');
+    globe.depthTestAgainstTerrain = true;
+    globe.showGroundAtmosphere = true;
+    // Air between the eye and the mountains. Without it they look like a model.
+    // Cesium's own fog only decides which far tiles may be coarse. air.ts does the looks.
+    scene.fog.visualDensityScalar = 0;
+    scene.postProcessStages.add(air(scene, () => this.buildings.dark));
+    globe.preloadSiblings = true;
+    globe.tileCacheSize = 300;
+    globe.loadingDescendantLimit = 12;
+    const { shadowMap } = scene;
+    shadowMap.size = this.quality.shadows || 1024;
+    shadowMap.maximumDistance = 4500;
+    shadowMap.softShadows = true;
+    shadowMap.darkness = 0.62;
+    scene.highDynamicRange = false;
+    // Its star pictures are too coarse for a large window.
+    if (scene.skyBox) scene.skyBox.show = false;
+    scene.backgroundColor = Color.fromCssColorString('#04060b');
+    if (scene.skyAtmosphere) {
+      // Near the horizon it is too green by itself.
+      scene.skyAtmosphere.saturationShift = -0.28;
+      scene.skyAtmosphere.hueShift = 0.02;
+      scene.skyAtmosphere.atmosphereLightIntensity = 26;
+    }
+    const controls = scene.screenSpaceCameraController;
+    controls.minimumZoomDistance = 40;
+    controls.maximumZoomDistance = 30_000_000;
+    scene.renderError.addEventListener((_: unknown, error: unknown) => {
+      console.error(error);
+      this.tell.problem('The close-up Earth stopped drawing. Open this screen again.');
+    });
+    if (options.online) this.widget.creditDisplay.addStaticCredit(new Credit(TERRAIN_CREDIT, true));
+
+    this.buildings = new Buildings(scene, this.quality.buildings, this.quality.shadows > 0);
+    this.names = new Names(scene);
+    scene.preRender.addEventListener(this.beforeDrawing);
+    // Apart from drawing, which stops while nothing moves.
+    this.timer = window.setInterval(this.lookAround, 400);
+  }
+
+  /** Changes what is shown. Only what differs from before is touched. */
+  show(look: Look) {
+    const before = this.look;
+    this.look = look;
+    const { scene } = this;
+    if (before?.mode !== look.mode || before.roads !== look.roads || before.borders !== look.borders) this.setLayers(look);
+    if (before?.realLight !== look.realLight) {
+      // Cesium's own fading to eternal day near the ground, or not.
+      // Measured from the middle of the Earth.
+      scene.globe.lightingFadeOutDistance = look.realLight ? 1 : 7_800_000;
+      scene.globe.lightingFadeInDistance = look.realLight ? 2 : 11_000_000;
+    }
+    this.names.places = look.places;
+    this.names.withAirports = look.airports;
+    this.seen = '';
+    this.lookAround();
+    scene.requestRender();
+  }
+
+  private setLayers({ mode, roads, borders }: Look) {
+    const { scene, options } = this;
+    const layers = scene.imageryLayers;
+    layers.removeAll();
+    const { online, theme } = options;
+    const { canvas, tint, text, accent, light } = theme;
+    const mapTheme = { canvas, tint, text, accent, light };
+    const add = (provider: { provider: ConstructorParameters<typeof ImageryLayer>[0] }, settings = {}) =>
+      layers.add(new ImageryLayer(provider.provider, settings));
+
+    scene.globe.show = mode !== 'cities';
+    if (scene.skyAtmosphere) scene.skyAtmosphere.show = true;
+    if (mode === 'cities') void this.openCities();
+    else this.closeCities();
+
+    if (mode === 'night') {
+      add(new PictureLayer(nightPicture(), 4096, NASA_CREDIT));
+      return;
+    }
+    add(new PictureLayer(localPicture('day.webp'), 8192, NASA_CREDIT), { brightness: 1.15 });
+    // On the night side, the lamps, over everything else. Up close they would only be blots.
+    const lamps = () =>
+      add(new PictureLayer(nightPicture(), 4096, NASA_CREDIT), {
+        dayAlpha: 0,
+        nightAlpha: 1,
+        brightness: 2.3,
+        maximumTerrainLevel: 9,
+      });
+    if (!online) {
+      lamps();
+      return;
+    }
+    if (mode === 'satellite') {
+      // The built-in picture stays below only until the first photos arrive.
+      add(new PhotoLayer());
+      if (roads || borders) add(new MapLayer({ style: 'lines', theme: mapTheme, lines: { roads, borders } }));
+      lamps();
+    } else if (mode === 'map' || mode === 'minimal' || mode === 'terrain')
+      add(new MapLayer({ style: mode, theme: mapTheme, lines: { roads: true, borders } }));
+  }
+
+  private async openCities() {
+    const { cities } = this.options;
+    if (!cities || this.cities) return;
+    try {
+      // Rust adds the real key to these requests. It never reaches this side.
+      if (cities === 'google') GoogleMaps.mapTilesApiEndpoint = new Resource({ url: 'http://google.localhost/' });
+      else {
+        Ion.defaultServer = new Resource({ url: 'http://ion.localhost/' });
+        Ion.defaultAccessToken = 'kept-by-aeroflow';
+      }
+      const tileset = await createGooglePhotorealistic3DTileset(
+        { onlyUsingWithGoogleGeocoder: true, ...(cities === 'google' && { key: 'kept-by-aeroflow' }) },
+        { showCreditsOnScreen: true, maximumScreenSpaceError: this.quality.error * 8 },
+      );
+      if (this.gone || this.look?.mode !== 'cities') return tileset.destroy();
+      this.cities = this.scene.primitives.add(tileset);
+    } catch (error) {
+      console.warn('Photo cities could not be opened.', error);
+      this.tell.problem(
+        "The photo cities couldn't be opened. Check your key in Settings, and whether the provider offers them in your country.",
+      );
+    }
+  }
+
+  private closeCities() {
+    if (this.cities) this.scene.primitives.remove(this.cities);
+    this.cities = undefined;
+  }
+
+  /** Travels to a place and looks at it from the south. */
+  async goTo(place: { lon: number; lat: number }, height: number) {
+    const ground = this.options.online ? await work('heightAt', { ...place, z: 10 }) : 0;
+    if (this.gone) return;
+    const tilt = height > 400_000 ? 80 : height > 60_000 ? 55 : 32;
+    const back = height / Math.tan(CesiumMath.toRadians(tilt)) / 111_000;
+    this.widget.camera.flyTo({
+      destination: Cartesian3.fromDegrees(place.lon, place.lat - back, ground + height),
+      orientation: { heading: 0, pitch: CesiumMath.toRadians(-tilt), roll: 0 },
+      duration: this.options.motion * 3.2,
+    });
+  }
+
+  /** Travels to an exact point of view. Height above the sea, directions in degrees. */
+  visit({ lon, lat, height, heading, pitch }: View & { heading: number; pitch: number }) {
+    this.widget.camera.flyTo({
+      destination: Cartesian3.fromDegrees(lon, lat, height),
+      orientation: {
+        heading: CesiumMath.toRadians(heading),
+        pitch: CesiumMath.toRadians(pitch),
+        roll: 0,
+      },
+      duration: this.options.motion * 3.2,
+    });
+  }
+
+  stand({ lon, lat, height }: View) {
+    this.widget.camera.setView({ destination: Cartesian3.fromDegrees(lon, lat, height) });
+  }
+
+  zoomBy(share: number) {
+    const { camera } = this.widget;
+    const height = camera.positionCartographic.height - this.floor;
+    if (share < 1) camera.moveForward(height * (1 - share));
+    else camera.moveBackward(height * (share - 1));
+  }
+
+  /** Looks out of the aircraft. `share` tells how far along it is, at any moment. */
+  fly(flight: Flight | null, share: () => number = () => 0) {
+    this.flight = flight ? { flight, share } : undefined;
+    this.scene.screenSpaceCameraController.enableInputs = !flight;
+    // In flight every frame is another one.
+    this.scene.requestRenderMode = !flight;
+  }
+
+  /** Turns the head, in pixels of dragging. */
+  glanceBy(dx: number, dy: number) {
+    this.glance.heading -= dx * 0.16;
+    this.glance.pitch = Math.max(-75, Math.min(25, this.glance.pitch + dy * 0.12));
+  }
+
+  /** Higher or lower than the flight itself. */
+  raiseBy(share: number) {
+    this.glance.raise = Math.max(0.04, Math.min(4, this.glance.raise * share));
+  }
+
+  private beforeDrawing = () => {
+    if (this.flight) this.lookOut(this.flight);
+    this.setLight(this.widget.camera.positionCartographic.height);
+  };
+
+  /** What belongs around the eye: buildings, names, and the reading of where it is. */
+  private lookAround = () => {
+    const { camera } = this.widget;
+    const { longitude, latitude, height } = camera.positionCartographic;
+    const { globe } = this.scene;
+    this.floor = globe.show ? (globe.getHeight(camera.positionCartographic) ?? this.floor) : 0;
+    // Building it all again without having moved would only cost time.
+    const now = [longitude, latitude, height, camera.heading, camera.pitch, globe.tilesLoaded].join();
+    if (now === this.seen) return;
+    this.seen = now;
+    const [lon, lat] = [CesiumMath.toDegrees(longitude), CesiumMath.toDegrees(latitude)];
+    this.tell.view({ lon, lat, height });
+    const above = height - this.floor;
+    const { look } = this;
+    const { online } = this.options;
+    const near =
+      look?.buildings && online && look.mode !== 'cities' && look.mode !== 'night' && above < BUILDINGS_BELOW;
+    const middle = this.middle() ?? { lon, lat };
+    this.buildings.look(near ? middle : null);
+    const named = look?.places || look?.airports;
+    void this.names.look(named ? { ...middle, height: Math.max(300, above) } : null, online);
+  };
+
+  /** The place in the middle of the view, but not further away than buildings are shown. */
+  private middle(): { lon: number; lat: number } | undefined {
+    const { camera, canvas } = this.widget;
+    const hit = camera.pickEllipsoid(new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight * 0.55));
+    if (!hit) return undefined;
+    const eye = camera.positionCartographic;
+    const far = Cartographic.fromCartesian(hit);
+    const distance = Cartesian3.distance(camera.positionWC, hit);
+    const share = Math.min(1, Math.max(4_000, eye.height * 1.6) / distance);
+    return {
+      lon: CesiumMath.toDegrees(eye.longitude + (far.longitude - eye.longitude) * share),
+      lat: CesiumMath.toDegrees(eye.latitude + (far.latitude - eye.latitude) * share),
+    };
+  }
+
+  private setLight(height: number) {
+    const real = this.look?.realLight || height > REAL_LIGHT_ABOVE;
+    // Sky, haze and ground have to be lit by the same sun.
+    this.scene.atmosphere.dynamicLighting = real
+      ? DynamicAtmosphereLightingType.SUNLIGHT
+      : DynamicAtmosphereLightingType.SCENE_LIGHT;
+    this.scene.shadowMap.enabled = this.quality.shadows > 0 && height - this.floor < 6_000;
+    if (real) {
+      this.scene.light = this.sunlight;
+      const up = Cartesian3.normalize(this.widget.camera.positionWC, new Cartesian3());
+      const { lon, lat } = subsolarPoint(new Date());
+      const sun = Cartesian3.normalize(Cartesian3.fromDegrees(lon, lat), new Cartesian3());
+      this.buildings.night = Math.max(0, Math.min(1, (0.06 - Cartesian3.dot(up, sun)) / 0.2));
+      return;
+    }
+    this.buildings.night = 0;
+    // A bright morning wherever you are: from the southeast, halfway up.
+    const frame = Transforms.eastNorthUpToFixedFrame(this.widget.camera.positionWC);
+    const { direction } = this.daylight;
+    Matrix4.multiplyByPointAsVector(frame, DOWNWARD, direction);
+    Cartesian3.normalize(direction, direction);
+    this.scene.light = this.daylight;
+  }
+
+  private lookOut({ flight, share }: { flight: Flight; share: () => number }) {
+    const { position, altitude, heading } = statusAt(flight, share());
+    const { heading: turned, pitch, raise } = this.glance;
+    const height = Math.max(this.floor + 260, altitude * raise + (1 - Math.min(1, raise)) * this.floor);
+    this.widget.camera.setView({
+      destination: Cartesian3.fromDegrees(position.lon, position.lat, height),
+      orientation: new HeadingPitchRoll(
+        CesiumMath.toRadians(heading + turned),
+        CesiumMath.toRadians(Math.max(-89, pitch - 7 - 11 * Math.min(1, altitude / 11_000))),
+        0,
+      ),
+    });
+  }
+
+  /** For measuring: called with the time of every frame that was drawn. */
+  onFrame(then: (now: number) => void): () => void {
+    this.scene.requestRenderMode = false;
+    return this.scene.postRender.addEventListener(() => then(performance.now()));
+  }
+  /** Turns the eye to the right, in degrees. */
+  turnBy(degrees: number) {
+    const { camera } = this.widget;
+    camera.setView({
+      orientation: {
+        heading: camera.heading + CesiumMath.toRadians(degrees),
+        pitch: camera.pitch,
+        roll: 0,
+      },
+    });
+  }
+  get card(): string {
+    const gl = this.widget.canvas.getContext('webgl2');
+    const names = gl?.getExtension('WEBGL_debug_renderer_info');
+    return names ? String(gl?.getParameter(names.UNMASKED_RENDERER_WEBGL)) : '';
+  }
+
+  /** For tests: what is on screen, and whether it has arrived. */
+  get state() {
+    const slices = (this.scene as unknown as { _view: { frustumCommandsList: { near: number; far: number }[] } })._view.frustumCommandsList;
+    return {
+      slices: slices.map(({ near, far }) => [near, far]), buildings: this.buildings.count, loaded: this.scene.globe.tilesLoaded, layers: this.scene.imageryLayers.length };
+  }
+
+  destroy() {
+    this.gone = true;
+    clearInterval(this.timer);
+    this.scene.preRender.removeEventListener(this.beforeDrawing);
+    this.buildings.destroy();
+    this.names.destroy();
+    this.widget.destroy();
+  }
+}
+
+function terrain() {
+  const side = 33;
+  return new CustomHeightmapTerrainProvider({
+    width: side,
+    height: side,
+    tilingScheme: new WebMercatorTilingScheme(),
+    callback: (x: number, y: number, z: number) => work('heights', { x, y, z, side }),
+  });
+}

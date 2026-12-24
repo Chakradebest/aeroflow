@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfaf7"/><stop offset="1" stop-color="#c9d0db"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1a3f"/><stop offset=".5" stop-color="#2f5fae"/><stop offset=".68" stop-color="#ffb27a"/><stop offset=".74" stop-color="#ffe2b8"/></linearGradient>
+    <linearGradient id="earth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4f8f"/><stop offset="1" stop-color="#071733"/></linearGradient>
+    <clipPath id="pane"><rect x="312" y="196" width="400" height="632" rx="196"/></clipPath>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="216" fill="url(#wall)"/>
+  <rect x="250" y="134" width="524" height="756" rx="258" fill="#aeb8c7"/>
+  <rect x="264" y="152" width="496" height="732" rx="246" fill="#eef1f5"/>
+  <g clip-path="url(#pane)">
+    <rect x="312" y="196" width="400" height="632" fill="url(#sky)"/>
+    <circle cx="470" cy="1290" r="680" fill="url(#earth)"/>
+    <path d="M712 560 L420 668 L448 690 L712 640 Z" fill="#e9eef6"/>
+    <path d="M420 668 L396 614 L416 612 L462 654 Z" fill="#ff7a3d"/>
+  </g>
+  <rect x="312" y="196" width="400" height="632" rx="196" fill="none" stroke="#7f8b9d" stroke-width="10"/>
+</svg>

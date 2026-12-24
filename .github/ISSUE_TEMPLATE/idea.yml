@@ -1,0 +1,8 @@
+name: Idea
+description: Suggest a feature
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes: { label: What would you like to be able to do, and why? }
+    validations: { required: true }

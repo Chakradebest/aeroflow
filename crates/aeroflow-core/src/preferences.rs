@@ -1,0 +1,202 @@
+//! What the user can change. Unknown or broken values fall back to the default one by one,
+//! so an old or hand-edited settings file never costs the rest of the settings.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::plan::Plan;
+
+macro_rules! choices {
+    ($name:ident { $first:ident $(, $other:ident)* $(,)? }) => {
+        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        pub enum $name { #[default] $first $(, $other)* }
+    };
+}
+
+choices!(Theme {
+    DarkGlass,
+    LightGlass,
+    MidnightAviation,
+    DeepOcean,
+    Arctic,
+    Sunset,
+    Custom
+});
+choices!(Surface {
+    Liquid,
+    Frosted,
+    Solid
+});
+choices!(Motion {
+    System,
+    Full,
+    Reduced
+});
+choices!(Quality {
+    High,
+    Low,
+    Medium,
+    Ultra
+});
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preferences {
+    pub name: String,
+    pub theme: Theme,
+    /// Replaces the theme's accent. `#rrggbb`, or empty for the theme's own.
+    pub accent: String,
+    pub custom_background: String,
+    pub custom_light: bool,
+    pub surface: Surface,
+    /// From 0 to 100, like the other shares below.
+    pub transparency: u32,
+    pub blur: u32,
+    pub refraction: u32,
+    /// Percent of the usual size.
+    pub scale: u32,
+    pub motion: Motion,
+    pub motion_amount: u32,
+    pub earth_quality: Quality,
+    pub earth_turns: bool,
+    pub earth_clouds: bool,
+    pub frame_rate: u32,
+    pub sidebar_open: bool,
+    pub daily_goal: u32,
+    pub weekly_goal: u32,
+    /// What Quick start offers first.
+    pub quick_plan: Plan,
+    pub notifications: bool,
+    pub keep_in_tray: bool,
+    /// Maps from the internet. Nothing is fetched before the user turns this on.
+    pub online: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            theme: Theme::default(),
+            accent: String::new(),
+            custom_background: "#1b1430".into(),
+            custom_light: false,
+            surface: Surface::default(),
+            transparency: 90,
+            blur: 20,
+            refraction: 70,
+            scale: 100,
+            motion: Motion::default(),
+            motion_amount: 100,
+            earth_quality: Quality::default(),
+            earth_turns: true,
+            earth_clouds: true,
+            frame_rate: 30,
+            sidebar_open: false,
+            daily_goal: 120,
+            weekly_goal: 600,
+            quick_plan: Plan::Countdown { secs: 25 * 60 },
+            notifications: true,
+            keep_in_tray: true,
+            online: false,
+        }
+    }
+}
+
+fn is_color(text: &str) -> bool {
+    text.len() == 7 && text.starts_with('#') && text[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+impl Preferences {
+    /// Reads whatever can be read from `value` and keeps the default for the rest.
+    pub fn from_value(value: &Value) -> Self {
+        let mut known = match serde_json::to_value(Self::default()) {
+            Ok(Value::Object(known)) => known,
+            _ => Map::new(),
+        };
+        for (key, given) in value.as_object().into_iter().flatten() {
+            let Some(usual) = known.get(key).cloned() else {
+                continue;
+            };
+            known.insert(key.clone(), given.clone());
+            if serde_json::from_value::<Self>(Value::Object(known.clone())).is_err() {
+                known.insert(key.clone(), usual);
+            }
+        }
+        serde_json::from_value::<Self>(Value::Object(known))
+            .unwrap_or_default()
+            .within_limits()
+    }
+
+    pub fn within_limits(mut self) -> Self {
+        let usual = Self::default();
+        self.name = self.name.trim().chars().take(40).collect();
+        if !is_color(&self.accent) {
+            self.accent = usual.accent;
+        }
+        if !is_color(&self.custom_background) {
+            self.custom_background = usual.custom_background;
+        }
+        for share in [
+            &mut self.transparency,
+            &mut self.blur,
+            &mut self.refraction,
+            &mut self.motion_amount,
+        ] {
+            *share = (*share).min(100);
+        }
+        self.scale = self.scale.clamp(80, 150);
+        self.frame_rate = self.frame_rate.clamp(15, 144);
+        self.daily_goal = self.daily_goal.clamp(5, 18 * 60);
+        self.weekly_goal = self.weekly_goal.clamp(5, 7 * 18 * 60);
+        if self.quick_plan.check().is_err() {
+            self.quick_plan = usual.quick_plan;
+        }
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn one_bad_value_does_not_cost_the_others() {
+        let read = Preferences::from_value(&json!({
+            "theme": "sunset",
+            "scale": "huge",
+            "blur": 900,
+            "accent": "red; }",
+            "quickPlan": { "kind": "countdown", "secs": -1 },
+            "fromTheFuture": true,
+            "dailyGoal": 90
+        }));
+        assert_eq!(read.theme, Theme::Sunset);
+        assert_eq!(read.daily_goal, 90);
+        assert_eq!(read.blur, 100);
+        assert_eq!(read.scale, 100);
+        assert_eq!(read.accent, "");
+        assert_eq!(read.quick_plan, Preferences::default().quick_plan);
+    }
+
+    #[test]
+    fn what_is_written_reads_back_the_same() {
+        let mine = Preferences {
+            theme: Theme::Custom,
+            accent: "#aabbcc".into(),
+            quick_plan: Plan::Open,
+            ..Preferences::default()
+        };
+        let value = serde_json::to_value(&mine).expect("serializes");
+        assert_eq!(Preferences::from_value(&value), mine);
+    }
+
+    #[test]
+    fn nonsense_gives_the_defaults() {
+        assert_eq!(
+            Preferences::from_value(&json!([1, 2])),
+            Preferences::default()
+        );
+    }
+}

@@ -1,0 +1,90 @@
+# Architecture
+
+```
+crates/aeroflow-core   Timer, statistics, settings, storage. No window, no Tauri.
+src-tauri              The desktop app: window, tray, notifications, commands.
+src                    The interface: React and TypeScript.
+  ipc.ts               The only place that talks to Rust.
+  lib/                 Shared state and time arithmetic.
+  theme/               Themes and the contrast rules.
+  data/                Airports, airlines and aircraft, with their sources.
+  flight/              Routes, stages and the flight being planned. No React.
+  glass/               The lens.
+  earth/               The 3D Earth. Knows nothing about sessions or React.
+  screens/, shell/     What the user sees.
+tools                  Real-app tests, performance, and Earth picture preparation.
+```
+
+## The timer
+
+A session is a start time, a pause time and the total of earlier pauses. Elapsed time is a subtraction,
+so it can't drift. Rust owns the session; the interface gets copies and does the same subtraction to
+show it.
+
+- `Desk::tick` runs twice a second on its own thread. It notices landings and breaks, whether or not
+  the window is visible or responding.
+- Every change is written to SQLite before it is confirmed. A running session also notes every 10
+  seconds that the app is alive.
+- After a restart, a session last seen less than 45 seconds ago goes on. An older one waits at the
+  moment it was last seen, and the user decides whether the time away counts.
+- If someone changes the computer's clock, the session moves along. The change is noticed by comparing
+  the clock with one that can't be set.
+- While the computer sleeps, time passes. A flight can land during sleep, and is logged with its real
+  landing time.
+- A session that runs past midnight belongs to the day on which it started.
+
+## Flights
+
+A flight is a story around the timer. The timer never depends on it.
+
+- `Flight` in Rust is checked and stored with the session. It keeps the places' coordinates, so newer
+  airport data can't change where an old flight went.
+- `statusAt` in `flight/route.ts` turns "how far along" into a position, heading, altitude and stage.
+  Altitude is simulated: about 200 km to climb and to descend.
+- The time a flight takes in the app is the session's length. "Fly in real time" uses distance and
+  cruise speed plus half an hour, rounded to five minutes.
+- Flight numbers are made from the route, from 9000 up. They aren't real flight numbers.
+
+### Airline data
+
+Every fleet names its source and date. Aircraft on order and freighters are left out. Where a source's
+cabin classes couldn't be read, only Economy is offered, and the screen says that the rest is
+unconfirmed. Any airline may fly any route: AeroFlow doesn't know real route networks.
+
+## Storage
+
+One file, `aeroflow.db`, in the app's data folder. Schema changes are appended to `MIGRATIONS` in
+`store.rs`. A file from a newer version, or a damaged one, is reported and never overwritten.
+
+## The Earth
+
+`earth.ts` draws with three.js. The shader works out how sunlight scatters along each line of sight,
+with 12 samples; the air is drawn three times as deep as it really is. The sun's position comes from
+the time (`sun.ts`). Drawing stops while the window is hidden, and when nothing moves.
+
+The Earth starts above the user's time zone. AeroFlow never asks for a location.
+
+## The Earth up close
+
+`src/world` draws with CesiumJS, which is loaded only when it is needed. `earth.ts` rests meanwhile.
+
+- **Background threads** (`worker.ts`, `jobs.ts`, `pool.ts`) fetch, decode and draw everything that lies on
+  the globe. The thread that draws never waits for them. Without this, turning ran at 22 instead of 65
+  frames per second.
+- **One photo layer** picks the best source for each tile, because the globe pays for every layer.
+- **Buildings** are extruded outlines from OpenStreetMap. Outlines, heights and roof photos are real.
+  Windows, wall colors and pitched roofs on small houses are made up.
+- **Air** (`air.ts`) is laid over the finished picture, so everything fades into the distance alike.
+- **Cesium's debug checks** are stripped from the finished app, as in Cesium's own releases.
+- A view that doesn't move isn't drawn again.
+- **Keys** stay in Rust: the interface asks `http://google.localhost`, and `keys.rs` adds the key.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Tauri 2, not 3 | Version 3 is still an alpha |
+| three.js for the backdrop, CesiumJS later | The backdrop is one globe, always visible, and has to be light. CesiumJS streams terrain and cities, which Milestone 3 needs |
+| Plain CSS with tokens | The glass needs hand-written CSS anyway, and there are few components |
+| Dedicated graphics card on Windows | WebView2 would choose the integrated one, which draws a city at 15 frames per second instead of 60 to 100 |
+| Large panes bend light once, small ones three times | Splitting colors on large panes cost most of the frame rate: 31 instead of 173 frames per second at the 60 fps setting |

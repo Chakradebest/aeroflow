@@ -1,0 +1,37 @@
+# Assets and their licenses
+
+The MIT license covers AeroFlow's code. It does not cover the files below.
+
+| File | Origin | License and credit |
+|---|---|---|
+| `public/earth/day.webp`, `water.webp` | [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/), August 2004, 21600 × 10800. Scaled to 8192 × 4096 and sharpened; the water mask is derived from it | Free to use with credit: NASA Earth Observatory |
+| `public/earth/lights.webp` | [Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/), 13500 × 6750. Scaled, and reduced to the lamps alone | Free to use with credit: NASA Earth Observatory |
+| `public/earth/clouds.webp` | [8K Earth clouds](https://www.solarsystemscope.com/textures/), Solar System Scope. Converted to grayscale WebP | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `public/earth/height.png` | `earth-topology.png` from the npm package [three-globe](https://github.com/vasturiano/three-globe) | Package is MIT. It doesn't name the picture's own origin, so this file should be replaced by NASA elevation data |
+| `src/data/airports.json` | [OurAirports](https://ourairports.com/data/), 23 December 2026. Only airports with scheduled flights and an IATA code | Public domain |
+| `src/data/airlines.ts`, `aircraft.ts` | Facts from the Wikipedia pages that each entry names, read on 23 December 2026 | Facts only; no text was copied |
+| B612 Mono (from `@fontsource/b612-mono`) | [B612](https://github.com/polarsys/b612) | SIL Open Font License 1.1 |
+| `src-tauri/icons` | Drawn for AeroFlow | MIT |
+
+The app shows the picture credits in Settings, under Earth.
+
+To make the Earth pictures again, put the originals in `.earth-source` as `day.jpg`, `night.jpg` and
+`clouds.jpg`, and run `python tools/earth_textures.py`. It needs Pillow and NumPy.
+
+To update the airports, put `airports.csv` and `countries.csv` from OurAirports in `.airport-source`
+and run `python tools/airports.py`.
+
+## Adding an asset
+
+An asset is accepted only when a pull request states all of these:
+
+1. Where it comes from, with a link, and who made it
+2. Its license, which must allow redistribution in a public repository
+3. What was changed
+4. For aircraft: manufacturer, family, variant, and whether the model is **verified**, **approximate** or **generic**
+5. For cabins: airline, aircraft, and the published source of the seat layout
+6. For sounds: what was recorded and where. "A350 cabin" needs an A350
+
+Being on the internet is not a license, and neither is AeroFlow being open source. Airline names and
+liveries are trademarks. Don't add logos or livery artwork without written permission or a clear legal
+basis; describe that basis in the pull request.

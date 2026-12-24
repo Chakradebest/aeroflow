@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+*.log
+.env
+.env.*
+!.env.example
+.smoke/
+.earth-source/
+.airport-source/
+.smoke-*

@@ -1,0 +1,425 @@
+// Checks the real app, window and all. Build it first: npm run app:debug
+// `node tools/smoke.mjs timer` runs only the checks whose name contains "timer".
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { launch, newFolder, sessionRow, sleep, sql, until } from './app-driver.mjs';
+
+const only = process.argv[2] ?? '';
+/** Two at once: quick enough, and easy on the computer. SMOKE_LANES changes it. */
+const LANES = Number(process.env.SMOKE_LANES ?? 2);
+
+const kept = (folder, key) =>
+  sql(folder, (db) => {
+    const row = db.prepare('SELECT value FROM kept WHERE key = ?').get(key);
+    return row && JSON.parse(row.value);
+  });
+const keep = (folder, key, value) =>
+  sql(folder, (db) =>
+    db.prepare('INSERT OR REPLACE INTO kept VALUES (?, ?)').run(key, value),
+  );
+const log = (folder) => sql(folder, (db) => db.prepare('SELECT * FROM log').all());
+
+/** A data folder in which this session is in progress. */
+async function seeded(port, session) {
+  const app = await launch({ port });
+  await app.kill();
+  keep(app.folder, 'session', sessionRow(session));
+  return app.folder;
+}
+
+const shown = (app) => app.run(`document.querySelector('[role=timer] .visually-hidden')?.textContent`);
+const seconds = (text) => text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+
+const checks = {
+  async 'flight: take off, pause, resume, restart, end'(port) {
+    const app = await launch({ port });
+    await app.run(`document.querySelector('.quick-task input').focus()`);
+    await app.type('Écrire “résumé” 飛行');
+    await app.click('50 min');
+    await app.click('Take off');
+    await until('the timer', () => shown(app));
+    await sleep(2200);
+    const before = seconds(await shown(app));
+    assert.ok(before >= 2996 && before <= 2999, `shows ${before} s after about 2 s`);
+    // The keyboard works when no button has the focus.
+    await app.run('document.activeElement.blur()');
+    await app.key(' ', 'Space');
+    await until('the pause', async () => (await app.text()).includes('On hold'));
+    const paused = await shown(app);
+    await sleep(2500);
+    assert.equal(await shown(app), paused, 'time stands still while paused');
+    await app.click('Resume');
+    await sleep(1500);
+    assert.ok(seconds(await shown(app)) < seconds(paused), 'and goes on afterwards');
+    await app.click('Restart');
+    await sleep(300);
+    await app.click('Restart');
+    await until('a fresh start', async () => seconds(await shown(app)) >= 2999);
+    await app.click('End flight');
+    await sleep(300);
+    assert.match(await app.text(), /won't be logged/);
+    await app.click('End flight');
+    await until('home', async () => (await app.text()).includes('Take off'));
+    assert.equal(log(app.folder).length, 0, 'under a minute is not kept');
+    assert.equal(kept(app.folder, 'session'), undefined);
+    return app;
+  },
+
+  async 'timer: lands on time while minimized'(port) {
+    const folder = await seeded(port, { task: 'Hidden', secs: 1500, left: 9 });
+    const app = await launch({ folder, port });
+    const { startedAt } = kept(folder, 'session');
+    await app.click('Minimize');
+    await until('the landing', () => log(folder).length === 1);
+    const late = Date.now() - (startedAt + 1_500_000);
+    const [row] = log(folder);
+    assert.equal(row.ended_at, startedAt + 1_500_000, 'logged to the millisecond');
+    assert.equal(row.focus_secs, 1500);
+    assert.ok(late >= 0 && late < 1500, `noticed ${late} ms after landing`);
+    return app;
+  },
+
+  async 'timer: lands on time while the interface is frozen'(port) {
+    const folder = await seeded(port, { task: 'Frozen', secs: 1500, left: 8 });
+    const app = await launch({ folder, port });
+    const { startedAt } = kept(folder, 'session');
+    const wake = startedAt + 1_500_000 + 4000;
+    const frozen = app.run(`while (Date.now() < ${wake});`);
+    await until('the landing', () => log(folder).length === 1);
+    assert.ok(Date.now() < wake, 'logged before the interface came back');
+    await frozen;
+    await app.click('Active flight');
+    await until('the news', async () => (await app.text()).includes("You've landed"));
+    return app;
+  },
+
+  async 'recovery: a crash continues, a long absence waits'(port) {
+    const folder = await seeded(port, { task: 'Crash', secs: 3000, left: 2000 });
+    let app = await launch({ folder, port });
+    await sleep(11_000);
+    await app.kill();
+    app = await launch({ folder, port });
+    let session = kept(folder, 'session');
+    assert.equal(session.pausedAt, null, 'back within 45 s: nothing was lost');
+    assert.equal(session.pausedMs, 0);
+    await app.kill();
+
+    keep(folder, 'session', sessionRow({ task: 'Away', secs: 3000, left: 2000, seenAgo: 1_800_000 }));
+    app = await launch({ folder, port });
+    await until('the question', async () => (await app.text()).includes('AeroFlow was closed at'));
+    await app.shot('interrupted');
+    await app.click('Resume flight');
+    await until('the timer', () => shown(app));
+    const left = seconds(await shown(app));
+    assert.ok(left >= 1995 && left <= 2000, `${left} s left, as when it was last seen`);
+    await app.kill();
+
+    keep(folder, 'session', sessionRow({ task: 'Away', secs: 3000, left: 2000, seenAgo: 600_000 }));
+    app = await launch({ folder, port });
+    await app.click('Count the time away');
+    await until('the timer', () => shown(app));
+    const counted = seconds(await shown(app));
+    assert.ok(counted >= 1395 && counted <= 1400, `${counted} s left after counting 10 min`);
+    session = kept(folder, 'session');
+    assert.equal(session.interrupted, false);
+    return app;
+  },
+
+  async 'settings: apply at once and survive a restart'(port) {
+    let app = await launch({ port });
+    const { folder } = app;
+    await app.key(',', 'Comma', 2);
+    await app.click('Sunset');
+    await app.click('115%');
+    await app.click('Frosted');
+    const look = `[document.documentElement.dataset.surface, document.documentElement.style.fontSize,
+      document.documentElement.style.getPropertyValue('--canvas')].join()`;
+    assert.equal(await app.run(look), 'frosted,115%,#190b1a');
+    await app.shot('sunset-settings');
+    // Closed right after a change, faster than settings are normally saved.
+    await app.click('Reduced');
+    await app.close();
+    assert.equal(kept(folder, 'preferences').motion, 'reduced');
+    app = await launch({ folder, port });
+    assert.equal(await app.run(look), 'frosted,115%,#190b1a');
+    assert.equal(await app.run('document.documentElement.dataset.still'), 'true');
+    return app;
+  },
+
+  async 'route: plan by keyboard, board, fly and land'(port) {
+    const app = await launch({ port });
+    const { folder } = app;
+    const pick = async (label, typed, code) => {
+      await app.run(`[...document.querySelectorAll('.airport')]
+        .find((e) => e.querySelector('label').textContent === '${label}').querySelector('input').focus()`);
+      await app.type(typed);
+      await until(typed, () => app.run(`document.querySelector('[role=option] .airport-code')?.textContent === '${code}'`));
+      await app.key('Enter', 'Enter');
+    };
+    const facts = () => app.run(`document.querySelector('.pass').innerText`);
+    await app.key('2', 'Digit2', 2);
+    await until('the form', () => app.run(`Boolean(document.querySelector('.airport'))`));
+    assert.equal(
+      await app.run(`[...document.querySelectorAll('button')].find((b) => b.innerText.includes('boarding pass')).disabled`),
+      true, 'no pass without a destination');
+    await pick('From', 'schiphol', 'AMS');
+    await pick('To', 'new york jfk', 'JFK');
+    await sleep(2500);
+    await app.shot('create');
+    assert.match(await app.text(), /5,8\d\d km|5.8\d\d km/);
+    await app.click('Business');
+    await app.click('Get boarding pass');
+    await until('the pass', () => app.run(`Boolean(document.querySelector('.pass'))`));
+    await sleep(1200);
+    await app.shot('pass');
+    for (const text of ['KLM', 'AMS', 'JFK', 'KL9', 'Boeing 787-9', 'Business', 'Window', '50 min', 'not a ticket'])
+      assert.ok((await facts()).includes(text), `the pass says ${text}`);
+    await app.send('Emulation.setDeviceMetricsOverride', { width: 760, height: 560, deviceScaleFactor: 1, mobile: false });
+    await sleep(400);
+    assert.ok(
+      await app.run(`(() => { const p = document.querySelector('.pass').getBoundingClientRect();
+        return p.left >= document.querySelector('.navigation').getBoundingClientRect().right && p.right <= innerWidth; })()`),
+      'the pass fits in the smallest window');
+    await app.shot('pass-small');
+    await app.send('Emulation.clearDeviceMetricsOverride');
+    await sleep(300);
+    await app.click('Board and take off');
+    await sleep(500);
+    await app.shot('tearing');
+    await until('the flight', () => app.run(`Boolean(document.querySelector('.flight-card'))`));
+    await sleep(3000);
+    await app.shot('route-start');
+    await app.kill();
+
+    // Move it to the middle, and then to just before landing.
+    const at = (left) => {
+      const session = kept(folder, 'session');
+      const now = Date.now();
+      keep(folder, 'session', JSON.stringify({ ...session, startedAt: now - (3000 - left) * 1000, lastSeen: now, pausedMs: 0 }));
+    };
+    at(1600);
+    let next = await launch({ folder, port: port + 7 });
+    await next.click('Active flight, in progress');
+    await until('cruising', async () => (await next.text()).includes('Cruising at 11'));
+    await sleep(3000);
+    await next.shot('route-middle');
+    await next.kill();
+    at(8);
+    next = await launch({ folder, port: port + 8 });
+    await next.click('Active flight, in progress');
+    await until('the landing', () => log(folder).length === 1);
+    await until('the welcome', async () => (await next.text()).includes('Welcome to New York'));
+    const [row] = log(folder);
+    assert.equal(JSON.parse(row.flight).to.code, 'JFK');
+    assert.ok(Math.abs(row.flown_km - 5850) < 20, `${row.flown_km} km`);
+    await next.click('FlightLog');
+    await until('the log', async () => (await next.text()).includes('Amsterdam to New York'));
+    await sleep(800);
+    await next.shot('route-log');
+    return next;
+  },
+
+  async 'earth: day and night follow the clock while the app is open'(port) {
+    const app = await launch({ port });
+    // This window can be told another time. Noon in the middle of the view, or midnight.
+    await app.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+      const Real = Date; globalThis.shift = 0;
+      globalThis.Date = class extends Real {
+        constructor(...given) { given.length ? super(...given) : super(Real.now() + shift); }
+        static now() { return Real.now() + shift; }
+      };
+      globalThis.setHour = (utc) => {
+        const noon = 12 + new Real().getTimezoneOffset() / 60;
+        const to = new Real(Real.now()); to.setUTCHours(noon + utc, 0, 0, 0);
+        globalThis.shift = to - Real.now();
+      };
+      setHour(0);
+    }` });
+    await sleep(2500);
+    await app.send('Page.reload');
+    await until('the Earth', () => app.run(`document.querySelector('canvas')?.dataset.visible === 'true'`));
+    await sleep(2500);
+    const brightness = async () => {
+      const { data } = await app.send('Page.captureScreenshot', { format: 'png' });
+      return app.run(`new Promise((done) => {
+        const image = new Image();
+        image.onload = () => {
+          const canvas = document.createElement('canvas'); canvas.width = canvas.height = 32;
+          const context = canvas.getContext('2d');
+          const { width: w, height: h } = image;
+          context.drawImage(image, w * 0.45, h * 0.3, w * 0.25, h * 0.35, 0, 0, 32, 32);
+          const pixels = context.getImageData(0, 0, 32, 32).data;
+          done(pixels.reduce((sum, value, i) => sum + (i % 4 < 3 ? value : 0), 0) / (32 * 32 * 3));
+        };
+        image.src = 'data:image/png;base64,${data}';
+      })`);
+    };
+    const noon = await brightness();
+    await app.run('setHour(12)');
+    // Nothing is reloaded: the sun is looked up again every 20 seconds.
+    await until('night', async () => (await brightness()) < noon / 3, 25_000);
+    return app;
+  },
+
+  async 'world: nothing goes online before it is allowed'(port) {
+    const app = await launch({ port });
+    await app.send('Network.enable');
+    const outside = new Set();
+    app.on('Network.requestWillBeSent', ({ request }) => {
+      const { hostname, protocol } = new URL(request.url);
+      if (protocol.startsWith('http') && !hostname.endsWith('.localhost')) outside.add(hostname);
+    });
+    await app.click('Explore Earth');
+    await until('the world', () => app.run('Boolean(globalThis.aeroflowWorld)'));
+    await sleep(4000);
+    assert.deepEqual([...outside], [], 'no request before the switch');
+    assert.equal(kept(app.folder, 'preferences')?.online ?? false, false);
+    await app.click('Turn on online maps');
+    await sleep(2500);
+    await app.click('Amsterdam');
+    await until('buildings', () => app.run('aeroflowWorld.state.buildings > 3'), 40_000);
+    await until('the credit', async () => (await app.text()).includes('OpenStreetMap'), 20_000);
+    // Names can be left out, and full screen shows nothing but the picture and its credits.
+    await app.click('Place names');
+    await app.click('Full screen');
+    await until('full screen', () => app.run('innerHeight >= screen.height - 1'));
+    assert.equal(await app.run(`document.querySelector('.explore-panel').offsetParent === null`), true);
+    await app.key('Escape', 'Escape');
+    await until('the window again', () => app.run('innerHeight < screen.height - 1'));
+    return app;
+  },
+
+  async 'keys: a key is used, but never seen by the interface'(port) {
+    const { createServer } = await import('node:http');
+    const asked = [];
+    const server = createServer((request, response) => {
+      asked.push(request.url);
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ asset: { version: '1.0' }, geometricError: 1, root: {
+        boundingVolume: { sphere: [0, 0, 0, 7e6] }, geometricError: 0, refine: 'REPLACE' } }));
+    });
+    await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+    process.env.AEROFLOW_TEST_MAPS = `http://127.0.0.1:${server.address().port}`;
+    const secret = `AIza-smoke-${Date.now()}`;
+    const app = await launch({ port });
+    delete process.env.AEROFLOW_TEST_MAPS;
+    try {
+      const seen = [];
+      await app.send('Network.enable');
+      app.on('Network.requestWillBeSent', ({ request }) => seen.push(request.url));
+      await app.click('Settings');
+      await app.click('Earth');
+      await app.click('Online maps');
+      await until('the field', () => app.run(`Boolean(document.querySelector('.key input'))`));
+      await app.run(`document.querySelector('.key input').focus()`);
+      await app.type(secret);
+      await app.click('Save');
+      await until('it is saved', async () => (await app.text()).includes('Saved'));
+      await app.click('Explore Earth');
+      await app.click('Photo cities');
+      await until('the request', () => asked.some((url) => url.startsWith('/v1/3dtiles/root.json')));
+      assert.ok(asked.some((url) => url.includes(`key=${secret}`)), 'the service got the real key');
+      assert.ok(!seen.some((url) => url.includes(secret)), 'the interface never sent it');
+      assert.ok(!JSON.stringify(kept(app.folder, 'preferences')).includes(secret), 'nor is it in the settings');
+      app.errors.length = 0; // The stand-in has no pictures to give.
+    } finally {
+      await app.click('Settings');
+      await app.click('Earth');
+      if ((await app.text()).includes('Saved')) await app.click('Remove');
+      await until('it is gone', async () => !(await app.text()).includes('Saved'));
+      server.close();
+    }
+    return app;
+  },
+
+  async 'tray: closing during a flight keeps it going, otherwise it quits'(port) {
+    const folder = await seeded(port, { task: 'Tray', secs: 1500, left: 12 });
+    const app = await launch({ folder, port });
+    await app.click('Close');
+    await until('the landing', () => log(folder).length === 1, 20_000);
+    assert.equal(app.child.exitCode, null, 'still running by the clock');
+    await app.click('Close');
+    await until('the end', () => app.child.exitCode !== null);
+    return app;
+  },
+
+  async 'data: a damaged file is reported, not replaced'(port) {
+    const folder = newFolder();
+    mkdirSync(folder, { recursive: true });
+    const garbage = 'this is not a database, but someone may still want it back'.repeat(40);
+    writeFileSync(join(folder, 'aeroflow.db'), garbage);
+    const app = await launch({ folder, port });
+    await until('the message', async () => (await app.text()).includes("couldn't open its data"));
+    const { readFileSync } = await import('node:fs');
+    assert.equal(readFileSync(join(folder, 'aeroflow.db'), 'utf8'), garbage);
+    app.errors.length = 0; // The interface logs this one on purpose.
+    return app;
+  },
+
+  async 'screens: every one opens, by mouse and keyboard, at every size'(port) {
+    const app = await launch({ port });
+    const names = await app.run(
+      `[...document.querySelectorAll('.nav-items .nav-item')].map((e) => e.getAttribute('aria-label'))`,
+    );
+    assert.equal(names.length, 12);
+    const sizes = [
+      [760, 560],
+      [1360, 860],
+      [2560, 1400],
+    ];
+    for (const [width, height] of sizes) {
+      await app.send('Emulation.setDeviceMetricsOverride', {
+        ...{ width, height, deviceScaleFactor: 1, mobile: false },
+      });
+      for (const name of names) {
+        await app.click(name);
+        await sleep(120);
+        const outside = await app.run(`[...document.querySelectorAll('main .glass, main button, main input')]
+          .filter((e) => !e.closest('.scroll') && e.offsetParent)
+          .filter((e) => { const r = e.getBoundingClientRect();
+            return r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 30; })
+          .map((e) => e.className || e.tagName).join()`);
+        assert.equal(outside, '', `${name} fits in ${width} × ${height}`);
+      }
+    }
+    await app.send('Emulation.clearDeviceMetricsOverride');
+    await app.key('1', 'Digit1', 2);
+    await app.key('Tab', 'Tab');
+    assert.equal(await app.run(`document.activeElement !== document.body`), true);
+    await app.key('F11', 'F11');
+    await until('fullscreen', () => app.run('innerHeight >= screen.height - 1'));
+    await app.key('F11', 'F11');
+    await until('the window again', () => app.run('innerHeight < screen.height - 1'));
+    return app;
+  },
+};
+
+// The longest first, so the lanes end at about the same time.
+const LONGEST = ['route', 'earth', 'recovery'];
+const queue = Object.entries(checks)
+  .filter(([name]) => name.includes(only))
+  .sort(([a], [b]) => rank(a) - rank(b));
+function rank(name) {
+  const at = LONGEST.indexOf(name.split(':')[0]);
+  return at < 0 ? LONGEST.length : at;
+}
+let failed = 0;
+async function lane(index) {
+  for (let port = 9400 + index * 20; queue.length; port++) {
+    const [name, check] = queue.shift();
+    const start = Date.now();
+    let app;
+    try {
+      app = await check(port);
+      assert.deepEqual(app.errors, [], 'no errors in the console');
+      console.log(`ok    ${name} (${((Date.now() - start) / 1000).toFixed(0)} s)`);
+    } catch (error) {
+      failed++;
+      console.log(`FAIL  ${name}\n      ${error.message.split('\n').join('\n      ')}`);
+    }
+    if (app && app.child.exitCode === null) await app.kill();
+  }
+}
+await Promise.all(Array.from({ length: LANES }, (_, index) => lane(index)));
+process.exit(failed ? 1 : 0);

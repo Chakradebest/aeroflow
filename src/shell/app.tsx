@@ -4,6 +4,7 @@ import { Backdrop } from '../earth/backdrop';
 import { FrostedTone, Glass } from '../glass/glass';
 import { api } from '../ipc';
 import { attempt, change, current, dismissProblem, open, useProblem, useScreen } from '../lib/state';
+import { AchievementsScreen } from '../screens/achievements';
 import { CabinScreen } from '../screens/cabin';
 import { CreateScreen } from '../screens/create';
 import { ExploreScreen } from '../screens/explore';
@@ -11,10 +12,10 @@ import { FlightScreen } from '../screens/flight';
 import { HomeScreen } from '../screens/home';
 import { LibraryScreen } from '../screens/library';
 import { LogScreen } from '../screens/log';
-import { PlannedScreen } from '../screens/planned';
 import { RadarScreen } from '../screens/radar';
 import { SettingsScreen } from '../screens/settings';
 import { SoundScreen } from '../screens/sound';
+import { StatisticsScreen } from '../screens/statistics';
 import { useFlightSound } from '../sound/use-flight-sound';
 import { immerse, isImmersed, LeaveFullscreen } from './fullscreen';
 import { Navigation, SCREENS } from './navigation';
@@ -71,10 +72,12 @@ export function App() {
           <SoundScreen />
         ) : screen === 'log' ? (
           <LogScreen />
+        ) : screen === 'statistics' ? (
+          <StatisticsScreen />
         ) : screen === 'settings' ? (
           <SettingsScreen />
         ) : (
-          <PlannedScreen screen={screen} />
+          <AchievementsScreen />
         )}
       </main>
       <LeaveFullscreen />

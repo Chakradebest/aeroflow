@@ -172,11 +172,17 @@ export class CabinView {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    quality: Preferences['earthQuality'],
+    { earthQuality, renderScale, shadows, smoothEdges }: Pick<Preferences, 'earthQuality' | 'renderScale' | 'shadows' | 'smoothEdges'>,
     private readonly motion: number,
     private readonly facts: () => Facts,
   ) {
-    this.quality = QUALITY[quality];
+    const usual = QUALITY[earthQuality];
+    this.quality = {
+      ...usual,
+      pixels: (usual.pixels * renderScale) / 100,
+      shadow: shadows ? usual.shadow : 0,
+      aa: usual.aa && smoothEdges,
+    };
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: this.quality.aa, powerPreference: 'high-performance' });
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;

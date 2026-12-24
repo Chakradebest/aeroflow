@@ -168,9 +168,9 @@ pub(crate) mod tests {
 
     #[test]
     fn flights_from_before_seat_numbers_still_open() {
-        let mut old = serde_json::to_value(flight()).unwrap();
-        old.as_object_mut().unwrap().remove("seatNumber");
-        let read: Flight = serde_json::from_value(old).unwrap();
+        let mut old = serde_json::to_value(flight()).expect("works");
+        old.as_object_mut().expect("works").remove("seatNumber");
+        let read: Flight = serde_json::from_value(old).expect("works");
         assert_eq!(read.seat_number, None);
         assert!(read.check().is_ok());
     }

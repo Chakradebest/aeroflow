@@ -44,7 +44,7 @@ export function WorldView({
   const [world, setWorld] = useState<World | null>(null);
   useImperativeHandle(ref, () => world as World, [world]);
   const preferences = usePreferences();
-  const { online, earthQuality, frameRate } = preferences;
+  const { online, earthQuality, frameRate, renderScale, shadows, smoothEdges } = preferences;
   const { google, cesium } = useKeys();
   const theme = useTheme();
   const latest = useRef({ onView, onProblem, flight, start });
@@ -66,6 +66,9 @@ export function WorldView({
             cities: google ? 'google' : cesium ? 'cesium' : null,
             quality: earthQuality,
             frameRate,
+            renderScale,
+            shadows,
+            smoothEdges,
             motion,
             theme,
             credits: credits.current,
@@ -92,7 +95,7 @@ export function WorldView({
       setWorld(null);
       made?.destroy();
     };
-  }, [online, google, cesium, earthQuality, frameRate, theme]);
+  }, [online, google, cesium, earthQuality, frameRate, renderScale, shadows, smoothEdges, theme]);
 
   useEffect(() => world?.show(look), [world, look]);
 

@@ -8,11 +8,15 @@ import { createRoot } from 'react-dom/client';
 import { api } from './ipc';
 import { load } from './lib/state';
 import { App } from './shell/app';
+import { Panel } from './shell/panel';
 
 const root = createRoot(document.getElementById('root') as HTMLElement);
 try {
   await load();
-  root.render(<App />);
+  // The small window shows the same session in another way.
+  const small = location.hash === '#panel';
+  document.documentElement.dataset.window = small ? 'panel' : 'main';
+  root.render(small ? <Panel /> : <App />);
 } catch (error) {
   console.error(error);
   root.render(

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-departures"
+description = "Enables the departures command without any pre-configured scope."
+commands.allow = ["departures"]
+
+[[permission]]
+identifier = "deny-departures"
+description = "Denies the departures command without any pre-configured scope."
+commands.deny = ["departures"]

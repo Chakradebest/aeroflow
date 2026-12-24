@@ -21,7 +21,7 @@ import {
 import { realSeconds } from '../flight/route';
 import { Glass } from '../glass/glass';
 import type { SeatWish } from '../ipc';
-import { open, setDraft, useDraft, usePreferences, useSession } from '../lib/state';
+import { change as saveFavorites, open, setDraft, useDraft, usePreferences, useSession } from '../lib/state';
 import { duration, planSeconds } from '../lib/time';
 import { Boarding } from './boarding';
 import { SoundChoice } from '../sound/sound-choice';
@@ -59,6 +59,48 @@ export function CreateScreen() {
 
 const km = (distance: number) => `${Math.round(distance).toLocaleString()} km`;
 
+/** Routes that were marked, one click away. */
+function Favorites({ draft, onChoose }: { draft: Draft; onChoose: (changes: Partial<Draft>) => void }) {
+  const { favoriteRoutes, favoriteAircraft } = usePreferences();
+  const { from, to, aircraft } = draft;
+  const route = from && to && from.code !== to.code ? `${from.code}-${to.code}` : '';
+  const flip = (list: string[], one: string) => (list.includes(one) ? list.filter((other) => other !== one) : [...list, one]);
+  const go = async (saved: string) => {
+    const [a, b] = saved.split('-');
+    const airports = await loadAirports();
+    const [start, end] = [a, b].map((code) => airports.find((airport) => airport.code === code));
+    if (start && end) onChoose({ from: toPlace(start), to: toPlace(end) });
+  };
+  const flyers = (id: string) => AIRLINES.find(({ code, fleet }) => code === draft.airline && fleet.some((one) => one.aircraft === id)) ?? AIRLINES.find(({ fleet }) => fleet.some((one) => one.aircraft === id));
+  return (
+    <div className="favorites">
+      {favoriteRoutes.map((saved) => (
+        <button key={saved} type="button" className="button quiet" aria-pressed={saved === route} onClick={() => void go(saved)}>
+          {saved.replace('-', ' – ')}
+        </button>
+      ))}
+      {favoriteAircraft.map((id) => {
+        const known = aircraftNamed(id);
+        return known && (
+          <button key={id} type="button" className="button quiet" aria-pressed={id === aircraft} onClick={() => onChoose({ airline: flyers(id)?.code ?? draft.airline, aircraft: id })}>
+            {fullName(known)}
+          </button>
+        );
+      })}
+      {route && (
+        <button type="button" className="link" onClick={() => saveFavorites({ favoriteRoutes: flip(favoriteRoutes, route) })}>
+          {favoriteRoutes.includes(route) ? 'Forget this route' : 'Save this route'}
+        </button>
+      )}
+      {(route || favoriteAircraft.length > 0) && (
+        <button type="button" className="link" onClick={() => saveFavorites({ favoriteAircraft: flip(favoriteAircraft, aircraft) })}>
+          {favoriteAircraft.includes(aircraft) ? 'Forget this aircraft' : 'Save this aircraft'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
   const change = (changes: Partial<Draft>) => setDraft(edit(draft, changes));
   const airline = airlineOf(draft.airline);
@@ -94,6 +136,7 @@ function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
         }}
       >
         <div className="scroll">
+          <Favorites draft={draft} onChoose={change} />
           <section className="route-fields">
             <AirportField label="From" value={draft.from} onChange={(from) => change({ from })} />
             <button

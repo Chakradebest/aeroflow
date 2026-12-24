@@ -38,6 +38,7 @@ export function clockSeconds(session: Session, now: number): number {
 export function planSeconds(plan: Plan): number | null {
   if (plan.kind === 'open') return null;
   if (plan.kind === 'countdown') return plan.secs;
+  if (plan.kind === 'custom') return plan.blocks.reduce((sum, { secs }) => sum + secs, 0);
   const breaks = plan.rounds - 1;
   const long = Math.floor(breaks / plan.longEvery);
   return plan.rounds * plan.focus + long * plan.long + (breaks - long) * plan.short;

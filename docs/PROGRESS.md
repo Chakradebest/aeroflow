@@ -41,9 +41,6 @@ Checked by unit tests: airport search with accents and codes, great-circle dista
 flight stages, fleets that only name known aircraft and airports, swapping an aircraft that can't get
 there, the barcode, and data from the first version.
 
-Waiting for later milestones, and not shown as if they worked:
-
-- Saved and favorite routes: Milestone 8
 
 ## Milestone 3: the Earth up close
 
@@ -74,7 +71,7 @@ Checked automatically, in the real app:
 
 Checked automatically:
 
-- [x] All 85 cabins have exactly the seats per class that the source gives, no two in the same place, and a way
+- [x] All 97 cabins have exactly the seats per class that the source gives, no two in the same place, and a way
       to walk from the first door to the last
 - [x] In the real app: seats have their own view, the map works by keyboard, walking stops at seats and walls,
       the chosen seat is on the ticket
@@ -87,6 +84,20 @@ Measured on an RTX 5080 laptop: about 115 frames per second in a window seat ove
 - [ ] Whether the sounds are pleasant for hours is for ears to judge. They were measured, not listened to
 - [ ] Seat maps against the airlines' own. Numbers and rows differ from real aircraft
 
+## Milestone 8: productivity
+
+Checked automatically, in the real app:
+
+- [x] A planned departure leaves by itself at its time; one that nobody was there for counts as missed and
+      logs nothing
+- [x] Search, calendar, statistics and achievements agree with the data file
+- [x] The small window that stays on top shows the same flight, and can hold it
+- [x] Every screen fits from 760 × 560 to 2560 × 1400
+
+- [ ] The save dialogs of the FlightLog export. The table itself is tested
+
+AeroFlow doesn't block other apps or websites, and doesn't claim to.
+
 ## Known limits
 
 - Sharp photos cover the Netherlands, United States, Switzerland, Austria, Spain, France, the Czech
@@ -98,9 +109,8 @@ Measured on an RTX 5080 laptop: about 115 frames per second in a window seat ove
 - No range was found for the A321-100 and 737-900.
 - Times on the boarding pass are in your own time zone.
 
-- Milestones 8 and 9 aren't built. Their screens say so.
+- Milestone 9, the release, isn't done. Their screens say so.
 - Clouds are one typical day, not today's weather.
-- Home shows no favorite aircraft, saved routes or achievements, because those don't exist yet.
 - The 8K pictures take about 300 MB of graphics memory, by calculation. Low quality takes far less.
 - In windows narrower than 992 px, or lower than 640 px, Home leaves out the day's figures.
 - Windows only. The app isn't signed, so Windows warns when it's installed.

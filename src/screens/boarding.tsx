@@ -1,4 +1,4 @@
-import { PlaneTakeoff } from 'lucide-react';
+import { CalendarClock, PlaneTakeoff } from 'lucide-react';
 import { useState } from 'react';
 import { Barcode } from '../components/barcode';
 import { cabinName, SEATS } from '../flight/draft';
@@ -7,6 +7,7 @@ import { api, type Flight, type Plan } from '../ipc';
 import { attempt, open } from '../lib/state';
 import { duration, planSeconds, timeOfDay } from '../lib/time';
 import { useNow } from '../lib/use-now';
+import { Schedule } from './schedule';
 
 /** Tearing off the stub, in milliseconds, at full motion. */
 const TEAR = 1100;
@@ -23,6 +24,7 @@ export function Boarding({
   onBack: () => void;
 }) {
   const [torn, setTorn] = useState(false);
+  const [later, setLater] = useState(false);
   const board = async () => {
     setTorn(true);
     const motion = Number(document.documentElement.style.getPropertyValue('--motion') || 1);
@@ -39,10 +41,15 @@ export function Boarding({
           <PlaneTakeoff />
           Board and take off
         </button>
+        <button type="button" className="button quiet large" disabled={torn} onClick={() => setLater(true)}>
+          <CalendarClock />
+          Leave later
+        </button>
         <button type="button" className="button quiet large" disabled={torn} onClick={onBack}>
           Change
         </button>
       </Glass>
+      {later && <Schedule {...{ flight, plan, task }} onDone={() => open('home')} onCancel={() => setLater(false)} />}
     </div>
   );
 }

@@ -20,6 +20,29 @@ const keep = (folder, key, value) =>
   );
 const log = (folder) => sql(folder, (db) => db.prepare('SELECT * FROM log').all());
 
+/** Sixty flights over the last months, always the same ones. */
+export function fillLog(folder) {
+  const place = (code, city, lat, lon) => ({ code, city, name: city, lat, lon });
+  const cities = [place('JFK', 'New York', 40.6, -73.8), place('HND', 'Tokyo', 35.5, 139.8), place('NCE', 'Nice', 43.7, 7.2), place('SIN', 'Singapore', 1.4, 104), place('ZRH', 'Zurich', 47.5, 8.5)];
+  const planes = [['KL', 'KLM', 'Boeing 787-9'], ['SQ', 'Singapore Airlines', 'Airbus A350-900'], ['LH', 'Lufthansa', 'Airbus A320neo'], ['EK', 'Emirates', 'Airbus A380-800']];
+  const tasks = ['Thesis', 'Reading', 'Code review', 'Spanish', ''];
+  sql(folder, (db) => {
+    const add = db.prepare('INSERT INTO log (day, started_at, ended_at, focus_secs, outcome, task, category, plan, flight, flown_km) VALUES (?,?,?,?,?,?,?,?,?,?)');
+    for (let i = 0; i < 60; i++) {
+      const start = new Date();
+      start.setHours(i % 7 === 3 ? 22 : 9 + (i % 9), (i * 7) % 60, 0, 0);
+      start.setDate(start.getDate() - 1 - Math.floor(i * 1.4));
+      const secs = (25 + ((i * 13) % 5) * 15) * 60;
+      const [airline, airlineName, aircraft] = planes[(i * 3) % 4];
+      const to = cities[(i * 2) % 5];
+      const flight = i % 4 === 3 ? null : JSON.stringify({ number: `${airline}9${100 + i}`, airline, airlineName, aircraft, from: place('AMS', 'Amsterdam', 52.3, 4.8), to, cabin: 'economy', seat: 'window', seatNumber: '23A', sound: 'cabin' });
+      const km = { JFK: 5850, HND: 9300, NCE: 980, SIN: 10500, ZRH: 600 }[to.code];
+      const day = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+      add.run(day, start.getTime(), start.getTime() + secs * 1000, secs, i % 11 === 5 ? 'endedEarly' : 'completed', tasks[i % 5], '', '{"kind":"countdown","secs":3000}', flight, flight ? km : null);
+    }
+  });
+}
+
 /** A data folder in which this session is in progress. */
 async function seeded(port, session) {
   const app = await launch({ port });
@@ -472,6 +495,95 @@ const checks = {
     assert.match(await again.text(), /Thesis/);
     assert.match(await again.text(), /Brown noise/);
     return again;
+  },
+
+  async 'departures: leave by themselves, or count as missed'(port) {
+    const folder = newFolder();
+    const first = await launch({ folder, port });
+    await first.click('Start later');
+    await until('the dialog', () => first.run(`document.querySelector('dialog[open]') !== null`));
+    await first.click('Plan it');
+    await until('the plan', async () => (await first.run(`document.querySelectorAll('.departures li').length`)) === 1);
+    await first.run(`document.querySelector('.departures button').click()`);
+    await until('its end', async () => (await first.run(`document.querySelectorAll('.departures li').length`)) === 0);
+    assert.deepEqual(first.errors, []);
+    await first.kill();
+    const plan = (at, task, days = []) => JSON.stringify({ id: 0, at, days, task, category: '', plan: { kind: 'countdown', secs: 1500 }, flight: null, missed: false });
+    sql(folder, (db) => {
+      const add = db.prepare('INSERT INTO departures (body) VALUES (?)');
+      add.run(plan(Date.now() - 3_600_000, 'Too late'));
+      add.run(plan(Date.now() + 9000, 'Right on time'));
+    });
+    const app = await launch({ folder, port: port + 7 });
+    await until('the missed one', async () => /Too late[\s\S]*Missed/.test(await app.text()));
+    assert.equal(sql(folder, (db) => db.prepare("SELECT count(*) AS n FROM kept WHERE key = 'session'").get()).n, 0, 'nothing started for it');
+    await until('take-off', async () => {
+      const row = sql(folder, (db) => db.prepare("SELECT value FROM kept WHERE key = 'session'").get());
+      return row && JSON.parse(row.value).task === 'Right on time';
+    }, 20_000);
+    await until('the screen', async () => (await app.text()).includes('In the air'));
+    return app;
+  },
+
+  async 'log: search, calendar, statistics and achievements agree'(port) {
+    const folder = newFolder();
+    const first = await launch({ folder, port });
+    await first.kill();
+    fillLog(folder);
+    const app = await launch({ folder, port: port + 7 });
+    await app.click('FlightLog');
+    const lines = () => app.run(`document.querySelectorAll('.log-day li').length`);
+    await until('the flights', async () => (await lines()) === 60);
+    await app.run(`document.querySelector('[aria-label="Search your flights"]').focus()`);
+    await app.type('tokyo');
+    await until('only some', async () => (await lines()) > 0 && (await lines()) < 60);
+    await sleep(900);
+    await app.shot('log');
+    await app.click('Show all');
+    await app.click('Calendar');
+    assert.ok((await app.run(`document.querySelectorAll('.calendar-days button:not(:disabled)').length`)) > 0);
+    await app.click('Statistics');
+    await until('the chart', () => app.run(`document.querySelectorAll('.bars-plot li').length === 12`));
+    const said = await app.text();
+    const secs = sql(folder, (db) => db.prepare('SELECT sum(focus_secs) AS n FROM log').get()).n;
+    assert.ok(said.includes(`${Math.floor(secs / 3600)} h`), 'the total is that of the file');
+    await sleep(900);
+    await app.shot('statistics');
+    await app.click('Achievements');
+    await until('one reached', async () => (await app.run(`document.querySelectorAll('.achievements [data-reached]').length`)) >= 3);
+    await app.shot('achievements');
+    return app;
+  },
+
+  async 'panel: a small window shows the same flight'(port) {
+    const folder = await seeded(port, { secs: 3000, left: 1500 });
+    const app = await launch({ folder, port: port + 7 });
+    await app.click('Small window');
+    const pages = async () => (await (await fetch(`http://127.0.0.1:${port + 7}/json/list`)).json()).filter(({ url }) => url.includes('#panel'));
+    await until('the small window', async () => (await pages()).length === 1);
+    const socket = new WebSocket((await pages())[0].webSocketDebuggerUrl);
+    await new Promise((ready) => socket.addEventListener('open', ready, { once: true }));
+    let id = 0;
+    const ask = (expression) =>
+      new Promise((done) => {
+        const own = ++id;
+        const listen = ({ data }) => {
+          const answer = JSON.parse(data);
+          if (answer.id !== own) return;
+          socket.removeEventListener('message', listen);
+          done(answer.result.result.value);
+        };
+        socket.addEventListener('message', listen);
+        socket.send(JSON.stringify({ id: own, method: 'Runtime.evaluate', params: { expression } }));
+      });
+    await until('the clock in it', async () => /^2[45]:\d\d/.test(await ask(`document.querySelector('.panel-clock')?.textContent ?? ''`)));
+    await ask(`document.querySelector('[aria-label="Pause"]').click()`);
+    await until('the pause in the main window', async () => (await app.text()).includes('On hold'));
+    await ask(`document.querySelector('[aria-label="Close this panel"]').click()`);
+    await until('its end', async () => (await pages()).length === 0);
+    assert.ok((await app.text()).includes('On hold'), 'the main window goes on');
+    socket.close();
+    return app;
   },
 
   async 'tray: closing during a flight keeps it going, otherwise it quits'(port) {

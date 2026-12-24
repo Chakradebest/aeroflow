@@ -2,7 +2,9 @@
 
 use std::{path::Path, time::Instant};
 
-use aeroflow_core::{Finished, Outcome, PhaseKind, Preferences, Session, Store};
+use aeroflow_core::{
+    Departure, Finished, Outcome, PhaseKind, Preferences, Session, Store, departure::GATE_CLOSES_MS,
+};
 use chrono::Utc;
 
 /// How often a running session notes that the app is still alive.
@@ -14,6 +16,8 @@ pub struct Desk {
     pub store: Store,
     pub session: Option<Session>,
     phase: Option<usize>,
+    /// The first one to leave, so that the file isn't read twice a second.
+    next: Option<Departure>,
     /// The two clocks at the same moment: one can be set by the user, the other can't.
     anchor: (Instant, i64),
 }
@@ -21,6 +25,9 @@ pub struct Desk {
 pub enum Event {
     Landed(Box<Finished>),
     Phase(PhaseKind),
+    /// A planned departure left by itself.
+    Boarded(Box<Departure>),
+    Missed(Box<Departure>),
     /// The computer's clock was changed, so what the interface shows is out of date.
     ClockChanged,
 }
@@ -43,9 +50,11 @@ impl Desk {
             store,
             session,
             phase: None,
+            next: None,
             anchor: (Instant::now(), now),
         };
         desk.phase = desk.current_phase(now);
+        desk.look_ahead();
         Ok(desk)
     }
 
@@ -122,9 +131,61 @@ impl Desk {
         Ok(done)
     }
 
+    /// Finds the next departure again, after the list changed.
+    pub fn look_ahead(&mut self) {
+        self.next = match self.store.departures() {
+            Ok(all) => all.into_iter().find(|departure| !departure.missed),
+            Err(error) => {
+                log::error!("the planned departures couldn't be read: {error}");
+                None
+            }
+        };
+    }
+
+    /// Lets a departure leave when its time has come. During another session it waits at the gate.
+    fn depart(&mut self, now: i64) -> Option<Event> {
+        let next = self.next.as_ref().filter(|next| next.at <= now)?;
+        let late = now - next.at > GATE_CLOSES_MS;
+        if self.session.is_some() && !late {
+            return None;
+        }
+        let next = self.next.take()?;
+        let kept = match next.next_after(now) {
+            Some(at) => self.store.save_departure(&Departure { at, ..next.clone() }),
+            None if late => self.store.save_departure(&Departure {
+                missed: true,
+                ..next.clone()
+            }),
+            None => self.store.delete_departure(next.id),
+        };
+        if let Err(error) = kept {
+            log::error!("a planned departure couldn't be updated: {error}");
+        }
+        self.look_ahead();
+        if late {
+            return Some(Event::Missed(Box::new(next)));
+        }
+        let started = Session::start(&next.task, &next.category, next.plan.clone(), now)
+            .and_then(|session| match &next.flight {
+                Some(flight) => session.with_flight(flight.clone()),
+                None => Ok(session),
+            })
+            .and_then(|session| self.begin(session));
+        match started {
+            Ok(()) => Some(Event::Boarded(Box::new(next))),
+            Err(error) => {
+                log::error!("a planned departure couldn't leave: {error}");
+                None
+            }
+        }
+    }
+
     /// Called twice a second, whether or not the window is visible.
     pub fn tick(&mut self) -> Option<Event> {
         let (now, jumped) = self.sync_clock();
+        if let Some(event) = self.depart(now) {
+            return Some(event);
+        }
         let session = self.session.as_mut()?;
         if session.paused_at.is_some() {
             return jumped.then_some(Event::ClockChanged);
@@ -191,6 +252,27 @@ pub fn words_for(event: &Event) -> Option<(String, String)> {
             };
             Some((title, body))
         }
+        Event::Boarded(departure) => {
+            let title = match &departure.flight {
+                Some(flight) => format!("{} to {} has left", flight.number, flight.to.city),
+                None => "Your session has started".into(),
+            };
+            let body = if departure.task.is_empty() {
+                "As planned. Time to focus.".into()
+            } else {
+                format!("As planned: {}.", departure.task)
+            };
+            Some((title, body))
+        }
+        Event::Missed(departure) => Some((
+            "Missed departure".into(),
+            match &departure.flight {
+                Some(flight) => {
+                    format!("{} to {} left without you.", flight.number, flight.to.city)
+                }
+                None => "A planned session wasn't started.".into(),
+            },
+        )),
         Event::Phase(PhaseKind::Focus) => {
             Some(("Back to focus".into(), "The break is over.".into()))
         }

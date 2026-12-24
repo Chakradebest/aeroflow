@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Statistics by week and month, favorites, and optional achievements
+- FlightLog: search, filters, calendar, deleting, and export as a table or JSON
+- Departures that leave by themselves, once or on days of the week, and sessions from your own blocks
+- A small window that stays on top, saved routes and aircraft, and more graphics settings
 - Cabins for every airline and aircraft in the app, with seat maps, seat numbers and real seat counts per class
 - The view from every single seat, over the real landscape, with the wing where it belongs
 - Walking through the cabin, sitting down anywhere, and an observer seat in the cockpit

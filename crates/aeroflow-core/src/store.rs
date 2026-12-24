@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::{
+    departure::Departure,
     flight::Flight,
     preferences::Preferences,
     session::{Finished, Session},
@@ -36,6 +37,10 @@ const MIGRATIONS: &[&str] = &[
     -- Both empty for sessions without a route.
     ALTER TABLE log ADD COLUMN flight TEXT;
     ALTER TABLE log ADD COLUMN flown_km INTEGER;
+",
+    "
+    -- One JSON object each: they are few, and always read together.
+    CREATE TABLE departures (id INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
 ",
 ];
 
@@ -198,6 +203,46 @@ impl Store {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Everything, newest first, for searching, statistics and export.
+    pub fn whole_log(&self) -> Result<Vec<LogEntry>> {
+        self.log(u32::MAX, 0)
+    }
+
+    pub fn delete_entry(&self, id: i64) -> Result<()> {
+        self.db.execute("DELETE FROM log WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Soonest first. One that can't be read is skipped, not deleted.
+    pub fn departures(&self) -> Result<Vec<Departure>> {
+        let mut find = self.db.prepare("SELECT id, body FROM departures")?;
+        let rows = find.query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))?;
+        let mut found = Vec::new();
+        for row in rows {
+            let (id, body) = row?;
+            if let Ok(departure) = serde_json::from_str::<Departure>(&body) {
+                found.push(Departure { id, ..departure });
+            }
+        }
+        found.sort_by_key(|departure| (departure.missed, departure.at));
+        Ok(found)
+    }
+
+    pub fn save_departure(&self, departure: &Departure) -> Result<()> {
+        let id = (departure.id != 0).then_some(departure.id);
+        self.db.execute(
+            "INSERT INTO departures VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET body = ?2",
+            params![id, serde_json::to_string(departure)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_departure(&self, id: i64) -> Result<()> {
+        self.db
+            .execute("DELETE FROM departures WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     pub fn stats(&self, today: NaiveDate) -> Result<Stats> {
         let mut find = self
             .db
@@ -217,6 +262,57 @@ impl Store {
         )?;
         Ok(stats::from_days(&days, sessions, longest, today))
     }
+}
+
+/// The log as a table for a spreadsheet, with a line of names on top.
+pub fn to_csv(entries: &[LogEntry]) -> String {
+    let field = |text: &str| {
+        // A cell that begins like this would be run as a formula by spreadsheets.
+        let text = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+            format!("'{text}")
+        } else {
+            text.to_string()
+        };
+        if text.contains([',', '"', '\n', '\r']) {
+            format!("\"{}\"", text.replace('"', "\"\""))
+        } else {
+            text
+        }
+    };
+    let moment = |ms: i64| {
+        DateTime::from_timestamp_millis(ms)
+            .unwrap_or_default()
+            .with_timezone(&Local)
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string()
+    };
+    let mut out = String::from(
+        "started,ended,focus_minutes,outcome,task,category,flight,airline,aircraft,from,to,cabin,seat,kilometers,sound\r\n",
+    );
+    for entry in entries {
+        let flight = entry.flight.as_ref();
+        let of = |pick: fn(&Flight) -> String| flight.map(pick).unwrap_or_default();
+        let cells = [
+            moment(entry.started_at),
+            moment(entry.ended_at),
+            format!("{:.1}", entry.focus_secs as f64 / 60.0),
+            entry.outcome.clone(),
+            entry.task.clone(),
+            entry.category.clone(),
+            of(|f| f.number.clone()),
+            of(|f| f.airline_name.clone()),
+            of(|f| f.aircraft.clone()),
+            of(|f| f.from.code.clone()),
+            of(|f| f.to.code.clone()),
+            of(|f| format!("{:?}", f.cabin)),
+            of(|f| f.seat_number.clone().unwrap_or_default()),
+            entry.flown_km.map(|km| km.to_string()).unwrap_or_default(),
+            of(|f| f.sound.clone().unwrap_or_default()),
+        ];
+        out.push_str(&cells.map(|cell| field(&cell)).join(","));
+        out.push_str("\r\n");
+    }
+    out
 }
 
 /// Settings as a file to keep or share.
@@ -317,6 +413,58 @@ mod tests {
         let new = &store.log(9, 0).expect("reads")[0];
         assert_eq!(new.flight, Some(flight));
         assert!(new.flown_km > Some(5800));
+    }
+
+    #[test]
+    fn departures_come_back_in_order() {
+        let store = Store::in_memory().expect("opens");
+        let make = |at| Departure {
+            id: 0,
+            at,
+            days: vec![],
+            task: "Essay".into(),
+            category: String::new(),
+            plan: Plan::Countdown { secs: 1500 },
+            flight: None,
+            missed: false,
+        };
+        store.save_departure(&make(T0 + 5)).expect("saves");
+        store.save_departure(&make(T0 + 1)).expect("saves");
+        let found = store.departures().expect("reads");
+        assert_eq!(
+            found.iter().map(|d| d.at).collect::<Vec<_>>(),
+            [T0 + 1, T0 + 5]
+        );
+        let later = Departure {
+            at: T0 + 9,
+            ..found[0].clone()
+        };
+        store.save_departure(&later).expect("replaces");
+        assert_eq!(store.departures().expect("reads").len(), 2);
+        store.delete_departure(later.id).expect("deletes");
+        assert_eq!(store.departures().expect("reads").len(), 1);
+    }
+
+    #[test]
+    fn a_table_survives_strange_names() {
+        let mut store = Store::in_memory().expect("opens");
+        let tricky = Session::start(
+            "=SUM(A1), \"quoted\"",
+            "",
+            Plan::Countdown { secs: 1500 },
+            T0,
+        )
+        .and_then(|s| s.with_flight(crate::flight::tests::flight()))
+        .expect("valid");
+        store
+            .finish(&tricky.finish(T0 + 1_500_000).expect("done"))
+            .expect("logs");
+        let text = to_csv(&store.whole_log().expect("reads"));
+        let line = text.lines().nth(1).expect("one entry");
+        assert!(line.contains("\"'=SUM(A1), \"\"quoted\"\"\""), "{line}");
+        assert!(line.contains("AMS,JFK,Economy,23A"), "{line}");
+        store.delete_entry(1).expect("deletes");
+        assert!(store.whole_log().expect("reads").is_empty());
     }
 
     #[test]

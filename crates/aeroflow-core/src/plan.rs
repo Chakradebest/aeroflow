@@ -21,6 +21,8 @@ pub enum Plan {
         long_every: u32,
         rounds: u32,
     },
+    /// Blocks in the user's own order.
+    Custom { blocks: Vec<Phase> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +33,7 @@ pub enum PhaseKind {
     LongBreak,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Phase {
     pub kind: PhaseKind,
     pub secs: i64,
@@ -41,9 +43,15 @@ impl Plan {
     /// Plans can come from outside (settings files, the interface), so check them once here.
     pub fn check(&self) -> Result<(), String> {
         let within = |secs: i64| (MIN_SECS..=MAX_SECS).contains(&secs);
-        let fine = match *self {
+        let fine = match self {
             Plan::Open => true,
-            Plan::Countdown { secs } => within(secs),
+            Plan::Countdown { secs } => within(*secs),
+            Plan::Custom { blocks } => {
+                (1..=24).contains(&blocks.len())
+                    && blocks.iter().all(|block| within(block.secs))
+                    && blocks.iter().any(|block| block.kind == PhaseKind::Focus)
+                    && within(blocks.iter().map(|block| block.secs).sum())
+            }
             Plan::Pomodoro {
                 focus,
                 short,
@@ -51,15 +59,18 @@ impl Plan {
                 long_every,
                 rounds,
             } => {
-                [focus, short, long].into_iter().all(within)
-                    && (1..=12).contains(&rounds)
-                    && (1..=12).contains(&long_every)
+                [*focus, *short, *long].into_iter().all(within)
+                    && (1..=12).contains(rounds)
+                    && (1..=12).contains(long_every)
             }
         };
         if fine {
             Ok(())
         } else {
-            Err("A session lasts between 1 minute and 18 hours, with 1 to 12 rounds.".into())
+            Err(
+                "A session lasts between 1 minute and 18 hours, with 1 to 12 rounds or 24 blocks."
+                    .into(),
+            )
         }
     }
 
@@ -67,6 +78,7 @@ impl Plan {
     pub fn phases(&self) -> Vec<Phase> {
         match *self {
             Plan::Open => vec![],
+            Plan::Custom { ref blocks } => blocks.clone(),
             Plan::Countdown { secs } => vec![Phase {
                 kind: PhaseKind::Focus,
                 secs,
@@ -174,6 +186,32 @@ mod tests {
         assert_eq!(POMODORO.phase_at(1499), Some(0));
         assert_eq!(POMODORO.phase_at(1500), Some(1));
         assert_eq!(POMODORO.phase_at(99_999), None);
+    }
+
+    #[test]
+    fn own_blocks_keep_their_order() {
+        let block = |kind, secs| Phase { kind, secs };
+        let mine = Plan::Custom {
+            blocks: vec![
+                block(PhaseKind::ShortBreak, 300),
+                block(PhaseKind::Focus, 3000),
+                block(PhaseKind::LongBreak, 1200),
+                block(PhaseKind::Focus, 1500),
+            ],
+        };
+        assert!(mine.check().is_ok());
+        assert_eq!(mine.total_secs(), Some(6000));
+        assert_eq!(mine.focus_secs(300 + 100), 100);
+        assert_eq!(mine.phase_at(3300), Some(2));
+        let text = serde_json::to_string(&mine).expect("works");
+        assert_eq!(serde_json::from_str::<Plan>(&text).expect("works"), mine);
+        for bad in [
+            vec![],
+            vec![block(PhaseKind::LongBreak, 600)],
+            vec![block(PhaseKind::Focus, 5)],
+        ] {
+            assert!(Plan::Custom { blocks: bad }.check().is_err());
+        }
     }
 
     #[test]

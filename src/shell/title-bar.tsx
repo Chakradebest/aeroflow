@@ -1,6 +1,8 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Copy, Minus, Square, X } from 'lucide-react';
+import { Copy, Minus, PictureInPicture2, Square, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { api } from '../ipc';
+import { attempt } from '../lib/state';
 
 export function TitleBar() {
   const [maximized, setMaximized] = useState(false);
@@ -17,6 +19,9 @@ export function TitleBar() {
         AeroFlow
       </span>
       <div className="window-buttons">
+        <button type="button" aria-label="Small window" title="Small window that stays on top" onClick={() => void attempt(api.showPanel())}>
+          <PictureInPicture2 />
+        </button>
         <button type="button" aria-label="Minimize" onClick={() => void window.minimize()}>
           <Minus />
         </button>

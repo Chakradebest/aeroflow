@@ -9,5 +9,5 @@
 | 5. Aircraft and cameras | Done |
 | 6. Cabins, seats and window views | Done |
 | 7. Sound | Done |
-| 8. Productivity: full statistics, achievements, schedules | Planned |
+| 8. Productivity: full statistics, achievements, schedules | Done |
 | 9. Release | Planned |

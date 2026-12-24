@@ -16,6 +16,7 @@ import {
 import { useNow } from '../lib/use-now';
 import { AwayNotice } from './flight';
 import { PlanPicker } from './plan-picker';
+import { Departures, Schedule } from './schedule';
 
 export function HomeScreen() {
   const session = useSession();
@@ -61,6 +62,7 @@ function Welcome() {
 function QuickStart() {
   const { quickPlan } = usePreferences();
   const [task, setTask] = useState('');
+  const [later, setLater] = useState(false);
   const now = useNow();
   const total = planSeconds(quickPlan);
   const start = async (event: FormEvent) => {
@@ -87,12 +89,15 @@ function QuickStart() {
             ) : (
               <>
                 Lands at <b>{timeOfDay(now + total * 1000)}</b>
-                {quickPlan.kind === 'pomodoro' && `, after ${duration(total)}`}
+                {quickPlan.kind !== 'countdown' && `, after ${duration(total)}`}
               </>
             )}
           </p>
           <button type="button" className="link plan-link" onClick={() => open('create')}>
             Choose a destination
+          </button>
+          <button type="button" className="link" onClick={() => setLater(true)}>
+            Start later
           </button>
           <button type="submit" className="button primary large">
             <PlaneTakeoff />
@@ -100,6 +105,8 @@ function QuickStart() {
           </button>
         </div>
       </form>
+      <Departures changed={later} />
+      {later && <Schedule task={task} plan={quickPlan} flight={null} onDone={() => setLater(false)} onCancel={() => setLater(false)} />}
     </Glass>
   );
 }

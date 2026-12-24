@@ -104,6 +104,14 @@ pub struct Preferences {
     pub flight_sound: String,
     /// Hold the sound while the flight is on hold.
     pub sound_pauses: bool,
+    /// Routes and aircraft marked by the user: "AMS-JFK", "787-9".
+    pub favorite_routes: Vec<String>,
+    pub favorite_aircraft: Vec<String>,
+    pub achievements: bool,
+    /// Percent of the resolution that `earth_quality` gives.
+    pub render_scale: u32,
+    pub shadows: bool,
+    pub smooth_edges: bool,
 }
 
 impl Default for Preferences {
@@ -138,6 +146,12 @@ impl Default for Preferences {
             sound_mixes: Vec::new(),
             flight_sound: "cabin".into(),
             sound_pauses: true,
+            favorite_routes: Vec::new(),
+            favorite_aircraft: Vec::new(),
+            achievements: true,
+            render_scale: 100,
+            shadows: true,
+            smooth_edges: true,
         }
     }
 }
@@ -189,6 +203,11 @@ impl Preferences {
         self.frame_rate = self.frame_rate.clamp(15, 144);
         self.daily_goal = self.daily_goal.clamp(5, 18 * 60);
         self.weekly_goal = self.weekly_goal.clamp(5, 7 * 18 * 60);
+        self.render_scale = self.render_scale.clamp(50, 150);
+        for list in [&mut self.favorite_routes, &mut self.favorite_aircraft] {
+            list.retain(|name| (3..=20).contains(&name.len()));
+            list.truncate(60);
+        }
         self.sound_fade = self.sound_fade.min(15);
         clean_mix(&mut self.sound_mix);
         self.sound_mixes.truncate(40);

@@ -3,7 +3,8 @@
 use std::sync::{Mutex, PoisonError};
 
 use aeroflow_core::{
-    Finished, Flight, LogEntry, Plan, Preferences, Session, SessionView, Stats, store::local_day,
+    Departure, Finished, Flight, LogEntry, Plan, Preferences, Session, SessionView, Stats,
+    store::local_day,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -188,18 +189,134 @@ pub fn summary(backend: State<Backend>) -> Answer<Summary> {
 }
 
 #[tauri::command]
-pub fn log_page(backend: State<Backend>, offset: u32) -> Answer<Vec<LogEntry>> {
+pub fn log_all(backend: State<Backend>) -> Answer<Vec<LogEntry>> {
+    backend.with(|desk| desk.store.whole_log().map_err(|error| error.to_string()))
+}
+
+#[tauri::command]
+pub fn log_delete(backend: State<Backend>, id: i64) -> Answer<()> {
     backend.with(|desk| {
         desk.store
-            .log(100, offset)
+            .delete_entry(id)
             .map_err(|error| error.to_string())
     })
 }
 
+/// The whole log as a table or as JSON. `false` if the user closed the dialog.
+#[tauri::command]
+pub async fn log_export(app: AppHandle, table: bool) -> Answer<bool> {
+    let entries = app
+        .state::<Backend>()
+        .with(|desk| desk.store.whole_log().map_err(|error| error.to_string()))?;
+    let (name, kind, end) = if table {
+        ("aeroflow-flightlog.csv", "Table", "csv")
+    } else {
+        ("aeroflow-flightlog.json", "JSON", "json")
+    };
+    let chosen = app
+        .dialog()
+        .file()
+        .set_file_name(name)
+        .add_filter(kind, &[end])
+        .blocking_save_file();
+    let Some(path) = chosen.and_then(|path| path.into_path().ok()) else {
+        return Ok(false);
+    };
+    let text = if table {
+        // The mark in front tells Excel that this is UTF-8.
+        format!("\u{feff}{}", aeroflow_core::store::to_csv(&entries))
+    } else {
+        serde_json::to_string_pretty(&entries).map_err(|error| error.to_string())?
+    };
+    std::fs::write(&path, text)
+        .map_err(|error| format!("Couldn't write {}: {error}", path.display()))?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn departures(backend: State<Backend>) -> Answer<Vec<Departure>> {
+    backend.with(|desk| desk.store.departures().map_err(|error| error.to_string()))
+}
+
+#[tauri::command]
+pub fn departure_save(backend: State<Backend>, departure: Departure) -> Answer<Vec<Departure>> {
+    backend.with(|desk| {
+        let now = desk.now();
+        let mut departure = departure;
+        // For one that repeats, only the time of day matters.
+        if let Some(at) = departure.next_after(now) {
+            departure.at = at;
+        }
+        departure.missed = false;
+        departure.task = departure.task.trim().chars().take(120).collect();
+        departure.check(now)?;
+        desk.store
+            .save_departure(&departure)
+            .map_err(|error| error.to_string())?;
+        desk.look_ahead();
+        desk.store.departures().map_err(|error| error.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn departure_delete(backend: State<Backend>, id: i64) -> Answer<Vec<Departure>> {
+    backend.with(|desk| {
+        desk.store
+            .delete_departure(id)
+            .map_err(|error| error.to_string())?;
+        desk.look_ahead();
+        desk.store.departures().map_err(|error| error.to_string())
+    })
+}
+
+/// A small window that stays above the others. Not on the main thread, where making a window would wait
+/// for itself.
+#[tauri::command]
+pub async fn panel_show(app: AppHandle) -> Answer<()> {
+    if let Some(panel) = app.get_webview_window("panel") {
+        return panel.set_focus().map_err(|error| error.to_string());
+    }
+    let mut maker = tauri::WebviewWindowBuilder::new(
+        &app,
+        "panel",
+        tauri::WebviewUrl::App("index.html#panel".into()),
+    )
+    .title("AeroFlow panel")
+    .inner_size(312.0, 96.0)
+    .resizable(false)
+    .maximizable(false)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true);
+    // The same options as the main window, or Windows refuses to share the browser between them.
+    #[cfg(windows)]
+    if let Some(main) = app.config().app.windows.first() {
+        if let Some(options) = &main.additional_browser_args {
+            maker = maker.additional_browser_args(options);
+        }
+    }
+    maker = maker.shadow(true);
+    maker.build().map(drop).map_err(|error| error.to_string())
+}
+
+/// From the panel back to the whole app.
+#[tauri::command]
+pub fn main_show(app: AppHandle) {
+    crate::show(&app);
+}
+
+/// Opens AeroFlow's folder in the file manager.
 #[tauri::command]
 pub fn open_data_folder(app: AppHandle) -> Answer<()> {
     let folder = crate::data_folder(&app)?;
-    std::process::Command::new("explorer")
+    let manager = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(manager)
         .arg(folder)
         .spawn()
         .map(drop)

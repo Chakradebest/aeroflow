@@ -40,7 +40,8 @@
         "worker-src": "'self' blob:"
       },
       "capabilities": [
-        "main"
+        "main",
+        "panel"
       ]
     }
   },

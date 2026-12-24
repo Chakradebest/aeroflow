@@ -12,7 +12,8 @@ export type Plan =
       long: number;
       longEvery: number;
       rounds: number;
-    };
+    }
+  | { kind: 'custom'; blocks: Phase[] };
 
 export interface Phase {
   kind: 'focus' | 'shortBreak' | 'longBreak';
@@ -95,6 +96,20 @@ export interface Summary {
   recent: LogEntry[];
 }
 
+/** A session that starts by itself. */
+export interface Departure {
+  /** 0 until it is saved. */
+  id: number;
+  at: number;
+  /** 0 for Monday to 6 for Sunday. Empty: only once. */
+  days: number[];
+  task: string;
+  category: string;
+  plan: Plan;
+  flight: Flight | null;
+  missed: boolean;
+}
+
 export type ThemeName =
   | 'darkGlass'
   | 'lightGlass'
@@ -137,6 +152,15 @@ export interface Preferences {
   /** What a new flight sounds like: "cabin", "silent", or the name of a mix. */
   flightSound: string;
   soundPauses: boolean;
+  /** "AMS-JFK" */
+  favoriteRoutes: string[];
+  /** "787-9" */
+  favoriteAircraft: string[];
+  achievements: boolean;
+  /** Percent of what `earthQuality` gives. */
+  renderScale: number;
+  shadows: boolean;
+  smoothEdges: boolean;
 }
 
 export type KeyOwner = 'google' | 'cesium';
@@ -156,7 +180,15 @@ export const api = {
   restart: () => invoke<Session | null>('session_restart'),
   end: () => invoke<Finished | null>('session_end'),
   summary: () => invoke<Summary>('summary'),
-  log: (offset: number) => invoke<LogEntry[]>('log_page', { offset }),
+  log: () => invoke<LogEntry[]>('log_all'),
+  deleteEntry: (id: number) => invoke<void>('log_delete', { id }),
+  exportLog: (table: boolean) => invoke<boolean>('log_export', { table }),
+  departures: () => invoke<Departure[]>('departures'),
+  saveDeparture: (departure: Departure) => invoke<Departure[]>('departure_save', { departure }),
+  deleteDeparture: (id: number) => invoke<Departure[]>('departure_delete', { id }),
+  onDepartures: (then: () => void) => listen('departures', then),
+  showPanel: () => invoke<void>('panel_show'),
+  showMain: () => invoke<void>('main_show'),
   keys: () => invoke<Keys>('keys'),
   setKey: (owner: KeyOwner, key: string) => invoke<Keys>('key_set', { owner, key }),
   openDataFolder: () => invoke<void>('open_data_folder'),

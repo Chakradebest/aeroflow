@@ -69,7 +69,7 @@ export function CabinCanvas({
   const [loading, setLoading] = useState(true);
   useImperativeHandle(ref, () => view as CabinView, [view]);
   const preferences = usePreferences();
-  const { earthQuality } = preferences;
+  const { earthQuality, renderScale, shadows, smoothEdges } = preferences;
   const latest = useRef({ airline, flying, onPick, onProblem });
   latest.current = { airline, flying, onPick, onProblem };
 
@@ -83,7 +83,7 @@ export function CabinCanvas({
         const element = canvas.current;
         if (gone || !element) return;
         const motion = motionOf(current().preferences, document.documentElement.dataset.still === 'true');
-        made = new CabinView(element, earthQuality, motion, () => factsOf(latest.current.airline, latest.current.flying));
+        made = new CabinView(element, { earthQuality, renderScale, shadows, smoothEdges }, motion, () => factsOf(latest.current.airline, latest.current.flying));
         const fit = () => made?.resize(element.clientWidth, element.clientHeight);
         fit();
         watch = new ResizeObserver(fit);
@@ -101,7 +101,7 @@ export function CabinCanvas({
       made?.dispose();
       setView(null);
     };
-  }, [earthQuality]);
+  }, [earthQuality, renderScale, shadows, smoothEdges]);
 
   useEffect(() => {
     if (!view) return;

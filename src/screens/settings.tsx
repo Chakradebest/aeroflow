@@ -208,7 +208,7 @@ const MATERIAL = {
 };
 
 function EarthSettings() {
-  const { earthQuality, earthTurns, earthClouds, frameRate } = usePreferences();
+  const { earthQuality, earthTurns, earthClouds, frameRate, renderScale, shadows, smoothEdges } = usePreferences();
   const works = useEarthWorks();
   return (
     <>
@@ -232,6 +232,15 @@ function EarthSettings() {
           ]}
           onChange={(next: Preferences['earthQuality']) => change({ earthQuality: next })}
         />
+      </Setting>
+      <Setting label="Resolution" hint="For aircraft, cabins and the Earth up close. Lower is faster.">
+        <Slider label="Resolution" min={50} max={150} step={10} value={renderScale} onChange={(next) => change({ renderScale: next })} />
+      </Setting>
+      <Setting label="Shadows" hint="Of buildings, and of sunlight in the cabin.">
+        <Switch label="Shadows" checked={shadows} onChange={(next) => change({ shadows: next })} />
+      </Setting>
+      <Setting label="Smooth edges">
+        <Switch label="Smooth edges" checked={smoothEdges} onChange={(next) => change({ smoothEdges: next })} />
       </Setting>
       <Setting label="Frame rate" hint="The timer doesn't depend on this.">
         <Segmented
@@ -339,7 +348,7 @@ const QUALITY = {
 };
 
 function Focus() {
-  const { dailyGoal, weeklyGoal, notifications } = usePreferences();
+  const { dailyGoal, weeklyGoal, notifications, achievements } = usePreferences();
   return (
     <Group title="Focus">
       <Setting label="Daily goal">
@@ -368,6 +377,9 @@ function Focus() {
           checked={notifications}
           onChange={(next) => change({ notifications: next })}
         />
+      </Setting>
+      <Setting label="Achievements" hint="Milestones for the flights you complete.">
+        <Switch label="Achievements" checked={achievements} onChange={(next) => change({ achievements: next })} />
       </Setting>
     </Group>
   );

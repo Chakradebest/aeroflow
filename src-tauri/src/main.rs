@@ -61,6 +61,9 @@ fn keep_time(app: AppHandle) {
                 continue;
             };
             let _ = app.emit("session", view);
+            if matches!(event, desk::Event::Boarded(_) | desk::Event::Missed(_)) {
+                let _ = app.emit("departures", ());
+            }
             if let desk::Event::Landed(done) = &event {
                 let _ = app.emit("landed", done);
             }
@@ -152,7 +155,14 @@ fn main() {
             commands::session_restart,
             commands::session_end,
             commands::summary,
-            commands::log_page,
+            commands::log_all,
+            commands::log_delete,
+            commands::log_export,
+            commands::departures,
+            commands::departure_save,
+            commands::departure_delete,
+            commands::panel_show,
+            commands::main_show,
             commands::open_data_folder,
             keys::keys,
             keys::key_set,
@@ -183,6 +193,9 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let stay = window
                     .state::<Backend>()

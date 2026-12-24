@@ -69,7 +69,7 @@ export async function launch({ folder = newFolder(), port, args = '' }) {
   const page = await until('the window', async () => {
     try {
       const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      return pages.find(({ type, url }) => type === 'page' && url.includes('tauri.localhost'));
+      return pages.find(({ type, url }) => type === 'page' && url.includes('tauri.localhost') && !url.includes('#panel'));
     } catch {
       return undefined;
     }

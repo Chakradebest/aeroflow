@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-departure-save"
+description = "Enables the departure_save command without any pre-configured scope."
+commands.allow = ["departure_save"]
+
+[[permission]]
+identifier = "deny-departure-save"
+description = "Denies the departure_save command without any pre-configured scope."
+commands.deny = ["departure_save"]

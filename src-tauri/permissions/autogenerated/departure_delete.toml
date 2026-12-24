@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-departure-delete"
+description = "Enables the departure_delete command without any pre-configured scope."
+commands.allow = ["departure_delete"]
+
+[[permission]]
+identifier = "deny-departure-delete"
+description = "Denies the departure_delete command without any pre-configured scope."
+commands.deny = ["departure_delete"]

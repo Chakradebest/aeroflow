@@ -63,6 +63,10 @@ export interface Options {
   cities: 'google' | 'cesium' | null;
   quality: Preferences['earthQuality'];
   frameRate: number;
+  /** Percent. */
+  renderScale: number;
+  shadows: boolean;
+  smoothEdges: boolean;
   motion: number;
   theme: Theme;
   credits: HTMLElement;
@@ -121,7 +125,13 @@ export class World {
       problem: (text: string) => void;
     },
   ) {
-    this.quality = QUALITY[options.quality];
+    const usual = QUALITY[options.quality];
+    this.quality = {
+      ...usual,
+      pixels: (usual.pixels * options.renderScale) / 100,
+      msaa: options.smoothEdges ? usual.msaa : 1,
+      shadows: options.shadows ? usual.shadows : 0,
+    };
     // Nothing asks Cesium's own service unless the user brought a key for it.
     Ion.defaultAccessToken = '';
     // The logo is for Cesium's own service. The library itself is named in the same place.

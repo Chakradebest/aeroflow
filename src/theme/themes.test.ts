@@ -33,6 +33,12 @@ const usual: Preferences = {
   soundMixes: [],
   flightSound: 'cabin',
   soundPauses: true,
+  favoriteRoutes: [],
+  favoriteAircraft: [],
+  achievements: true,
+  renderScale: 100,
+  shadows: true,
+  smoothEdges: true,
 };
 
 /** Text on glass at its clearest, over pure white and pure black. */

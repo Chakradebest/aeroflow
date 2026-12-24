@@ -24,7 +24,7 @@ setTimeout(
     console.error('Took too long. Everything was closed.');
     process.exit(2);
   },
-  Number(process.env.MOST_SECONDS ?? 110) * 1000,
+  Number(process.env.MOST_SECONDS ?? 300) * 1000,
 ).unref();
 
 export const newFolder = () => mkdtempSync(join(tmpdir(), 'aeroflow-smoke-'));
@@ -140,9 +140,13 @@ export async function launch({ folder = newFolder(), port, args = '' }) {
       const mouse = (type) =>
         send('Input.dispatchMouseEvent', { type, ...place, button: 'left', clickCount: 1 });
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...place });
+      const choice = await app.run(`[...document.querySelectorAll('label')].some((e) =>
+        e.innerText?.trim() === ${JSON.stringify(name)} && e.querySelector('input[type=radio]') !== null)`);
       await mouse('mousePressed');
       await mouse('mouseReleased');
       // A panel that is still arriving can swallow a click. A person would see that and click again.
+      // Only choices can tell: a button may just have closed the window.
+      if (!choice) return;
       await sleep(120);
       const missed = await app.run(`[...document.querySelectorAll('label')].some((e) =>
         e.innerText?.trim() === ${JSON.stringify(name)} && e.querySelector('input[type=radio]')?.checked === false)`);

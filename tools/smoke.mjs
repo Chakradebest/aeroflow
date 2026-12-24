@@ -196,8 +196,9 @@ const checks = {
     await until('the pass', () => app.run(`Boolean(document.querySelector('.pass'))`));
     await sleep(1200);
     await app.shot('pass');
-    for (const text of ['KLM', 'AMS', 'JFK', 'KL9', 'Boeing 787-9', 'Business', 'Window', '50 min', 'not a ticket'])
+    for (const text of ['KLM', 'AMS', 'JFK', 'KL9', 'Boeing 787-9', 'Business', '50 min', 'not a ticket'])
       assert.ok((await facts()).includes(text), `the pass says ${text}`);
+    assert.match(await facts(), /Seat\s+\d+[A-K]\b/, 'a seat with a number');
     await app.send('Emulation.setDeviceMetricsOverride', { width: 760, height: 560, deviceScaleFactor: 1, mobile: false });
     await sleep(400);
     assert.ok(

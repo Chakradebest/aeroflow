@@ -44,7 +44,7 @@ export function LogScreen() {
   const save = async (table: boolean) => {
     if (await attempt(api.exportLog(table))) setSaid('FlightLog exported.');
   };
-  const days = Map.groupBy(found.slice(0, shown), (entry) => dayKey(entry.startedAt));
+  const days = byDay(found.slice(0, shown));
   const filtered = Object.values(filter).some(Boolean);
   return (
     <Glass className="sheet log">
@@ -135,6 +135,16 @@ export function LogScreen() {
       )}
     </Glass>
   );
+}
+
+/** In the order they come. */
+function byDay(entries: LogEntry[]) {
+  const days = new Map<string, LogEntry[]>();
+  for (const entry of entries) {
+    const day = dayKey(entry.startedAt);
+    days.set(day, [...(days.get(day) ?? []), entry]);
+  }
+  return days;
 }
 
 function Choice({ label, all, options, value, onChange }: { label: string; all: string; options: string[]; value: string; onChange: (value: string) => void }) {

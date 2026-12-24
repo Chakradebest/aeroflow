@@ -1,0 +1,84 @@
+# Builds the installers, installs and starts each of them, and on a version tag publishes a release.
+name: Build
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, runner: windows-latest, args: '--bundles nsis' }
+          - { name: macos, runner: macos-latest, args: '--target universal-apple-darwin --bundles app,dmg' }
+          # The oldest supported Ubuntu, so that the app also runs on older systems.
+          - { name: linux, runner: ubuntu-22.04, args: '--bundles deb,rpm,appimage' }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Linux libraries
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev \
+            libssl-dev patchelf file xvfb xdotool imagemagick openbox gnome-keyring dbus-x11
+      - run: rustup toolchain install stable --profile minimal
+      - if: matrix.name == 'macos'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - run: npm test
+      - run: cargo test --workspace
+      - run: npx tauri build ${{ matrix.args }}
+      - name: Collect the installers
+        run: |
+          mkdir -p out
+          find target -path '*release/bundle*' \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} out/ \;
+          ls -la out
+          test "$(ls out | wc -l)" -gt 0
+      - name: Install it, start it and look at it
+        run: bash tools/try-installer.sh ${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: look-${{ matrix.name }}
+          path: look
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.name }}
+          path: out
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "AeroFlow ${GITHUB_REF_NAME#v}" \
+            --notes-file ../docs/RELEASE.md --verify-tag

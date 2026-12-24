@@ -77,7 +77,7 @@ export default defineConfig({
     watch: { ignored: ['**/src-tauri/**', '**/crates/**', '**/target/**'] },
   },
   // CesiumJS is large, but loads from disk, and only when it is needed.
-  build: { target: 'chrome120', modulePreload: { polyfill: false }, chunkSizeWarningLimit: 5000 },
+  build: { target: ['chrome120', 'safari16.4'], modulePreload: { polyfill: false }, chunkSizeWarningLimit: 5000 },
   worker: { format: 'es' },
   test: { include: ['src/**/*.test.ts'] },
 });

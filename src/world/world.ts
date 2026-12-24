@@ -28,6 +28,7 @@ import {
   Transforms,
   WebMercatorTilingScheme,
 } from './cesium';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { subsolarPoint } from '../earth/sun';
 import type { Eye } from '../cabin/cabin';
 import { statusAt } from '../flight/route';
@@ -266,9 +267,9 @@ export class World {
     if (!cities || this.cities) return;
     try {
       // Rust adds the real key to these requests. It never reaches this side.
-      if (cities === 'google') GoogleMaps.mapTilesApiEndpoint = new Resource({ url: 'http://google.localhost/' });
+      if (cities === 'google') GoogleMaps.mapTilesApiEndpoint = new Resource({ url: convertFileSrc('', 'google') });
       else {
-        Ion.defaultServer = new Resource({ url: 'http://ion.localhost/' });
+        Ion.defaultServer = new Resource({ url: convertFileSrc('', 'ion') });
         Ion.defaultAccessToken = 'kept-by-aeroflow';
       }
       const tileset = await createGooglePhotorealistic3DTileset(

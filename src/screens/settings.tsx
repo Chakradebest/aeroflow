@@ -13,6 +13,7 @@ import {
   useTheme,
   useVersion,
 } from '../lib/state';
+import { CHROMIUM, KEY_STORE, SYSTEM_NAME } from '../lib/platform';
 import { THEMES } from '../theme/themes';
 
 const SECTIONS = ['Appearance', 'Earth', 'Focus', 'General'] as const;
@@ -128,7 +129,10 @@ function Appearance() {
         </Setting>
       </Group>
       <Group title="Glass">
-        <Setting label="Material" hint={MATERIAL[surface]}>
+        <Setting
+          label="Material"
+          hint={surface === 'liquid' && !CHROMIUM ? `On ${SYSTEM_NAME} liquid glass looks frosted, because its web engine can't bend light.` : MATERIAL[surface]}
+        >
           <Segmented
             label="Material"
             value={surface}
@@ -174,7 +178,7 @@ function Appearance() {
             onChange={(scale) => change({ scale })}
           />
         </Setting>
-        <Setting label="Motion" hint="System follows the animation setting in Windows.">
+        <Setting label="Motion" hint={`System follows the animation setting in ${SYSTEM_NAME}.`}>
           <Segmented
             label="Motion"
             value={motion}
@@ -307,7 +311,7 @@ function Key({ owner, label, hint }: { owner: KeyOwner; label: string; hint: str
   const known = useKeys()[owner];
   const [typed, setTyped] = useState('');
   return (
-    <Setting label={label} hint={`${hint} Kept in Windows Credential Manager.`}>
+    <Setting label={label} hint={`${hint} Kept in ${KEY_STORE}.`}>
       {known ? (
         <span className="row">
           Saved
@@ -402,7 +406,7 @@ function General() {
           />
         </Setting>
       </Group>
-      <Group title="Windows">
+      <Group title="Window">
         <Setting
           label="Keep flying when closed"
           hint="Closing the window during a flight leaves AeroFlow by the clock. Otherwise the flight goes on hold."

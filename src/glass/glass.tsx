@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { CHROMIUM } from '../lib/platform';
 import { usePreferences, useTheme } from '../lib/state';
 import { TONE } from '../theme/themes';
 import { lensMap } from './lens';
@@ -34,7 +35,9 @@ export function Glass({
 }: ComponentPropsWithRef<'div'>) {
   const pane = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => pane.current as HTMLDivElement);
-  const { surface, refraction, blur } = usePreferences();
+  const { surface: wanted, refraction, blur } = usePreferences();
+  // Only Chromium can bend what is behind an element. Elsewhere the glass is frosted.
+  const surface = wanted === 'liquid' && !CHROMIUM ? 'frosted' : wanted;
   const id = `lens${useId().replace(/\W/g, '')}`;
   const [lens, setLens] = useState<{ width: number; height: number; map: string }>();
 

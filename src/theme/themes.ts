@@ -176,7 +176,8 @@ export function applyTheme(preferences: Preferences, systemReduces: boolean): Th
   set('frost', `${((preferences.blur / 100) * 26).toFixed(1)}px`);
   set('motion', motionOf(preferences, systemReduces));
   root.dataset.scheme = theme.light ? 'light' : 'dark';
-  root.dataset.surface = preferences.surface;
+  root.dataset.surface =
+    preferences.surface === 'liquid' && root.dataset.engine === 'webkit' ? 'frosted' : preferences.surface;
   root.dataset.still = String(motionOf(preferences, systemReduces) === 0);
   root.style.fontSize = `${preferences.scale}%`;
   return theme;

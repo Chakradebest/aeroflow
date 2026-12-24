@@ -6,6 +6,7 @@ import './styles/screens.css';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createRoot } from 'react-dom/client';
 import { api } from './ipc';
+import './lib/platform';
 import { load } from './lib/state';
 import { App } from './shell/app';
 import { Panel } from './shell/panel';

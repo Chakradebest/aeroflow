@@ -33,6 +33,7 @@ pub struct Boot {
 
 #[tauri::command]
 pub fn boot(backend: State<Backend>) -> Answer<Boot> {
+    log::info!("the interface is there");
     backend.with(|desk| {
         Ok(Boot {
             preferences: desk.preferences(),
@@ -290,10 +291,14 @@ pub async fn panel_show(app: AppHandle) -> Answer<()> {
     .skip_taskbar(true);
     // The same options as the main window, or Windows refuses to share the browser between them.
     #[cfg(windows)]
-    if let Some(main) = app.config().app.windows.first() {
-        if let Some(options) = &main.additional_browser_args {
-            maker = maker.additional_browser_args(options);
-        }
+    if let Some(options) = app
+        .config()
+        .app
+        .windows
+        .first()
+        .and_then(|main| main.additional_browser_args.as_ref())
+    {
+        maker = maker.additional_browser_args(options);
     }
     maker = maker.shadow(true);
     maker.build().map(drop).map_err(|error| error.to_string())

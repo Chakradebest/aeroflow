@@ -12,6 +12,19 @@
     0 1px 3px rgb(0 0 0 / 0.3),
     0 14px 40px rgb(0 0 0 / 0.36);
 }
+/* WebKit has no SVG filters here. These give exactly the TONE of themes.ts: 0.6x, and 0.5x + 0.5. */
+:root[data-engine="webkit"] .glass {
+  -webkit-backdrop-filter: blur(var(--frost)) saturate(1.5) brightness(0.6);
+  backdrop-filter: blur(var(--frost)) saturate(1.5) brightness(0.6);
+}
+:root[data-engine="webkit"][data-scheme="light"] .glass {
+  -webkit-backdrop-filter: blur(var(--frost)) saturate(1.5) invert(1) brightness(0.5) invert(1);
+  backdrop-filter: blur(var(--frost)) saturate(1.5) invert(1) brightness(0.5) invert(1);
+}
+:root[data-engine="webkit"][data-surface="solid"] .glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .glass::before {
   content: "";
   position: absolute;

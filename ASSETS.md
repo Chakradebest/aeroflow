@@ -10,6 +10,8 @@ The MIT license covers AeroFlow's code. It does not cover the files below.
 | `public/earth/height.png` | `earth-topology.png` from the npm package [three-globe](https://github.com/vasturiano/three-globe) | Package is MIT. It doesn't name the picture's own origin, so this file should be replaced by NASA elevation data |
 | `src/data/airports.json` | [OurAirports](https://ourairports.com/data/), 23 December 2026. Only airports with scheduled flights and an IATA code | Public domain |
 | `src/data/airlines.ts`, `aircraft.ts` | Facts from the Wikipedia pages that each entry names, read on 23 December 2026 | Facts only; no text was copied |
+| `public/aircraft/*.glb`, `*.png` | Made for AeroFlow by `tools/blender/aircraft.py`, from published length, span, height and fuselage width. **Approximate**: the outlines and proportions follow the real type, but details don't | MIT |
+| `src/aircraft/livery.ts` | Color schemes that resemble the airlines'. No logos, names or artwork | MIT |
 | B612 Mono (from `@fontsource/b612-mono`) | [B612](https://github.com/polarsys/b612) | SIL Open Font License 1.1 |
 | `src-tauri/icons` | Drawn for AeroFlow | MIT |
 

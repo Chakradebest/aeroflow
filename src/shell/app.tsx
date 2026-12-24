@@ -8,8 +8,10 @@ import { CreateScreen } from '../screens/create';
 import { ExploreScreen } from '../screens/explore';
 import { FlightScreen } from '../screens/flight';
 import { HomeScreen } from '../screens/home';
+import { LibraryScreen } from '../screens/library';
 import { LogScreen } from '../screens/log';
 import { PlannedScreen } from '../screens/planned';
+import { RadarScreen } from '../screens/radar';
 import { SettingsScreen } from '../screens/settings';
 import { immerse, isImmersed, LeaveFullscreen } from './fullscreen';
 import { Navigation, SCREENS } from './navigation';
@@ -53,8 +55,12 @@ export function App() {
           <CreateScreen />
         ) : screen === 'earth' ? (
           <ExploreScreen />
+        ) : screen === 'radar' ? (
+          <RadarScreen />
         ) : screen === 'flight' ? (
           <FlightScreen />
+        ) : screen === 'aircraft' ? (
+          <LibraryScreen />
         ) : screen === 'log' ? (
           <LogScreen />
         ) : screen === 'settings' ? (

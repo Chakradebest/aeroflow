@@ -5,7 +5,9 @@ import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-const CESIUM = fileURLToPath(new URL('./node_modules/@cesium/engine/Build/', import.meta.url));
+const inModules = (path: string) => fileURLToPath(new URL(`./node_modules/${path}/`, import.meta.url));
+const CESIUM = inModules('@cesium/engine/Build');
+const DRACO = inModules('three/examples/jsm/libs/draco/gltf');
 const TYPES: Record<string, string> = {
   '.js': 'text/javascript',
   '.json': 'application/json',
@@ -14,15 +16,14 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
 };
 
-/** CesiumJS loads its workers and pictures by itself, from /cesium. */
-function cesiumFiles(): Plugin {
-  const folders = ['Assets', 'ThirdParty', 'Workers'];
+/** Files that a library loads by itself, while running, from an address of their own. */
+function libraryFiles(address: string, from: string, folders: string[]): Plugin {
   return {
-    name: 'cesium-files',
+    name: `files-${address}`,
     configureServer(server) {
-      server.middlewares.use('/cesium', (request, response, next) => {
+      server.middlewares.use(`/${address}`, (request, response, next) => {
         const path = normalize((request.url ?? '').split('?')[0] ?? '').replace(/^[\\/]+/, '');
-        const file = join(CESIUM, path);
+        const file = join(from, path);
         if (!folders.some((folder) => path.startsWith(folder)) || !statSync(file, { throwIfNoEntry: false })?.isFile())
           return next();
         response.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
@@ -31,12 +32,12 @@ function cesiumFiles(): Plugin {
     },
     generateBundle() {
       for (const folder of folders)
-        for (const name of readdirSync(join(CESIUM, folder), { recursive: true }) as string[]) {
-          const file = join(CESIUM, folder, name);
+        for (const name of readdirSync(join(from, folder), { recursive: true }) as string[]) {
+          const file = join(from, folder, name);
           if (statSync(file).isFile())
             this.emitFile({
               type: 'asset',
-              fileName: `cesium/${folder}/${name.replaceAll('\\', '/')}`,
+              fileName: [address, folder, name.replaceAll('\\', '/')].filter(Boolean).join('/'),
               source: readFileSync(file),
             });
         }
@@ -62,7 +63,12 @@ function withoutChecks(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), cesiumFiles(), withoutChecks()],
+  plugins: [
+    react(),
+    libraryFiles('cesium', CESIUM, ['Assets', 'ThirdParty', 'Workers']),
+    libraryFiles('draco', DRACO, ['']),
+    withoutChecks(),
+  ],
   clearScreen: false,
   server: {
     host: 'localhost',

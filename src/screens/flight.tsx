@@ -1,4 +1,4 @@
-import { Globe, Mountain, Pause, PlaneLanding, Play, RotateCcw } from 'lucide-react';
+import { Pause, PlaneLanding, Play, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { Confirm } from '../components/controls';
 import { Figures } from '../components/figures';
@@ -15,6 +15,7 @@ import {
   useSession,
 } from '../lib/state';
 import { FullscreenButton } from '../shell/fullscreen';
+import type { Camera } from '../world/craft';
 import type { Look } from '../world/world';
 import { WorldView } from '../world/world-view';
 import { clock, clockSeconds, duration, elapsedMs, positionAt, timeOfDay } from '../lib/time';
@@ -79,12 +80,37 @@ const OUTSIDE: Look = {
 /** Not used in flight, where the aircraft decides. */
 const ANYWHERE = { lon: 0, lat: 0, height: 10_000 };
 
+type Where = Camera | 'globe';
+const VIEWS: { value: Where; label: string }[] = [
+  { value: 'globe', label: 'Whole globe' },
+  { value: 'follow', label: 'Follow' },
+  { value: 'rear', label: 'From behind' },
+  { value: 'front', label: 'From the front' },
+  { value: 'side', label: 'From the side' },
+  { value: 'wing', label: 'Over the wing' },
+  { value: 'above', label: 'From above' },
+  { value: 'orbit', label: 'Around the aircraft' },
+  { value: 'outside', label: 'Straight ahead' },
+  { value: 'free', label: 'Free camera' },
+];
+
+/** Stays as it was chosen, also after looking at another screen. */
+let watched: Camera = 'follow';
+
 function InFlight({ session }: { session: Session }) {
   const outside = useOutside() && session.flight !== null;
   const { online } = usePreferences();
   const paused = session.pausedAt !== null;
   const now = useNow(!paused);
   const [problem, setProblem] = useState('');
+  const [camera, setCamera] = useState(watched);
+  const watch = (where: Where) => {
+    if (where === 'globe') return lookOutside(false);
+    watched = where;
+    setCamera(where);
+    if (online) lookOutside(true);
+    else setAsking('online');
+  };
   const [asking, setAsking] = useState<'end' | 'restart' | 'online'>();
 
   const elapsed = elapsedMs(session, now);
@@ -109,7 +135,7 @@ function InFlight({ session }: { session: Session }) {
   return (
     <div className="in-flight" data-paused={paused} data-route={session.flight !== null} data-outside={outside}>
       {outside && session.flight && (
-        <WorldView look={OUTSIDE} start={ANYWHERE} flight={{ flight: session.flight, session }} onProblem={setProblem} />
+        <WorldView look={OUTSIDE} start={ANYWHERE} flight={{ flight: session.flight, session }} camera={camera} onProblem={setProblem} />
       )}
       {outside && problem && (
         <p className="flight-problem" role="alert">
@@ -180,17 +206,18 @@ function InFlight({ session }: { session: Session }) {
             End flight
           </button>
           {session.flight && (
-            <button
-              type="button"
-              className="button quiet large"
-              onClick={() => {
-                if (!outside && !online) setAsking('online');
-                else lookOutside(!outside);
-              }}
+            <select
+              className="field view-choice"
+              aria-label="Camera"
+              value={outside ? camera : 'globe'}
+              onChange={(event) => watch(event.target.value as Where)}
             >
-              {outside ? <Globe /> : <Mountain />}
-              {outside ? 'Globe' : 'Look outside'}
-            </button>
+              {VIEWS.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
           )}
           <FullscreenButton />
         </Glass>

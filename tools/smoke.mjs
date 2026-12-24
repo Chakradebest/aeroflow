@@ -333,6 +333,83 @@ const checks = {
     return app;
   },
 
+  async 'radar: shows what is reported, says what is not, and survives failures'(port) {
+    const { createServer } = await import('node:http');
+    let failing = false;
+    const server = createServer((request, response) => {
+      if (failing) {
+        response.statusCode = 503;
+        return response.end();
+      }
+      response.setHeader('x-ratelimit-remaining', '42');
+      if (request.url.includes('routeset')) return response.end('');
+      response.end(JSON.stringify({ now: Date.now(), ac: [
+        { hex: '484c1a', flight: 'KLM1023 ', r: 'PH-BHA', t: 'B789', alt_baro: 35000, gs: 480, track: 90, lat: 50, lon: 5, seen_pos: 1 },
+        { hex: 'aaaaaa', lat: 50.4, lon: 5.6, seen_pos: 3 },
+      ] }));
+    });
+    await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+    process.env.AEROFLOW_TEST_RADAR = `http://127.0.0.1:${server.address().port}`;
+    const app = await launch({ port });
+    delete process.env.AEROFLOW_TEST_RADAR;
+    try {
+      await app.click('Live radar');
+      assert.match(await app.text(), /sees your IP address/);
+      await app.click('Show a demonstration');
+      await until('the warning', async () => (await app.text()).includes('These flights are made up'));
+      await app.click('Settings');
+      await app.click('Earth');
+      await app.click('Online maps');
+      await app.click('Live radar');
+      await app.click('Demonstration');
+      await until('two aircraft', async () => (await app.text()).includes('2 aircraft'));
+      assert.ok(!(await app.text()).includes('made up'), 'no longer a demonstration');
+      assert.match(await app.text(), /42 requests left today/);
+      await app.run(`document.querySelector('#radar-text').focus()`);
+      await app.type('klm1023');
+      await app.click('Find');
+      await until('its details', async () => (await app.text()).includes('PH-BHA'));
+      const details = await app.run(`document.querySelector('.radar-details').innerText`);
+      for (const fact of ['Boeing 787-9', 'KLM', '10,668 m', '889 km/h']) assert.ok(details.includes(fact), fact);
+      assert.match(details, /Climbing\s+Not reported/);
+      failing = true;
+      await until('the failure', async () => (await app.text()).includes('answered with an error (503)'), 25_000);
+      assert.ok((await app.text()).includes('PH-BHA'), 'what was known stays');
+    } finally {
+      server.close();
+    }
+    return app;
+  },
+
+  async 'aircraft: the library shows models, and the cameras follow one'(port) {
+    const folder = newFolder();
+    const first = await launch({ folder, port });
+    await first.click('Aircraft library');
+    await until('the list', () => first.run(`document.querySelectorAll('.library-list label').length >= 34`));
+    await first.click('Airbus A380-800');
+    await until('its facts', async () => (await first.text()).includes('Range 14,800 km'));
+    assert.match(await first.text(), /approximate model/i);
+    await sleep(1500);
+    await first.shot('library');
+    assert.deepEqual(first.errors, []);
+    await first.kill();
+    const place = (code, lat, lon) => ({ code, city: code, name: code, lat, lon });
+    keep(folder, 'preferences', JSON.stringify({ online: true }));
+    keep(folder, 'session', JSON.stringify({ ...JSON.parse(sessionRow({ secs: 3000, left: 1500 })), flight: {
+      number: 'EK9001', airline: 'EK', airlineName: 'Emirates', aircraft: 'Airbus A380-800', cabin: 'economy', seat: 'window',
+      from: place('ZRH', 47.46, 8.55), to: place('NCE', 43.66, 7.22) } }));
+    const app = await launch({ folder, port: port + 7 });
+    await app.click('Active flight, in progress');
+    for (const camera of ['follow', 'side', 'above', 'outside', 'free', 'globe']) {
+      await app.run(`(() => { const s = document.querySelector('.view-choice');
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${camera}');
+        s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      if (camera === 'follow') await until('the aircraft', () => app.run('globalThis.aeroflowWorld?.state.craft'), 25_000);
+      await sleep(700);
+    }
+    return app;
+  },
+
   async 'tray: closing during a flight keeps it going, otherwise it quits'(port) {
     const folder = await seeded(port, { task: 'Tray', secs: 1500, left: 12 });
     const app = await launch({ folder, port });

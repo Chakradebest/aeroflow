@@ -34,10 +34,13 @@ import type { Flight, Preferences } from '../ipc';
 import type { Theme } from '../theme/themes';
 import { air } from './air';
 import { Buildings } from './buildings';
+import { type Camera, Craft, ease } from './craft';
 import { localPicture, MapLayer, nightPicture, PhotoLayer, PictureLayer } from './imagery';
+import type { Contact } from '../radar/types';
 import { Names } from './names';
 import { work } from './pool';
 import { NASA_CREDIT, TERRAIN_CREDIT } from './sources';
+import { Traffic } from './traffic';
 
 export type Mode = 'satellite' | 'map' | 'terrain' | 'night' | 'minimal' | 'cities';
 
@@ -99,6 +102,11 @@ export class World {
   /** Where the user looks in flight, relative to straight ahead. */
   private glance = { heading: 0, pitch: 0, raise: 1 };
   private floor = 0;
+  private craft: Craft | undefined;
+  private traffic: Traffic | undefined;
+  private view: Camera = 'follow';
+  private smooth: { pitch: number; roll: number; height: number } | undefined;
+  private drawn = 0;
   private seen = '';
   private readonly timer: number;
   private gone = false;
@@ -183,6 +191,7 @@ export class World {
 
   /** Changes what is shown. Only what differs from before is touched. */
   show(look: Look) {
+    if (this.gone) return;
     const before = this.look;
     this.look = look;
     const { scene } = this;
@@ -307,27 +316,55 @@ export class World {
     else camera.moveBackward(height * (share - 1));
   }
 
-  /** Looks out of the aircraft. `share` tells how far along it is, at any moment. */
-  fly(flight: Flight | null, share: () => number = () => 0) {
-    this.flight = flight ? { flight, share } : undefined;
-    this.scene.screenSpaceCameraController.enableInputs = !flight;
-    // In flight every frame is another one.
-    this.scene.requestRenderMode = !flight;
+  /** Real aircraft, for the radar. `choose` hears which one was clicked. */
+  showTraffic(
+    contacts: Contact[],
+    chosen: string | undefined,
+    trail: { lat: number; lon: number; altitude: number }[],
+    choose: (id: string | undefined) => void,
+  ) {
+    if (this.gone) return;
+    this.traffic ??= new Traffic(this.scene, choose);
+    this.traffic.show(contacts, chosen, trail);
   }
 
-  /** Turns the head, in pixels of dragging. */
+  /** Goes along with a flight. `share` tells how far along it is, at any moment. */
+  fly(flight: Flight | null, share: () => number = () => 0) {
+    // The screen may say goodbye after the world is gone.
+    if (this.gone) return;
+    this.craft?.destroy();
+    this.craft = undefined;
+    this.flight = flight ? { flight, share } : undefined;
+    this.smooth = undefined;
+    // In flight every frame is another one.
+    this.scene.requestRenderMode = !flight;
+    if (flight) this.craft = new Craft(this.scene, flight, this.tell.problem);
+    this.setCamera(this.view);
+  }
+
+  /** From where the flight is watched. */
+  setCamera(view: Camera) {
+    if (this.gone) return;
+    this.view = view;
+    this.craft?.reset();
+    this.scene.screenSpaceCameraController.enableInputs = !this.flight || view === 'free';
+  }
+
+  /** Turns the head, or the camera around the aircraft, in pixels of dragging. */
   glanceBy(dx: number, dy: number) {
+    if (this.view !== 'outside') return this.craft?.turnBy(dx, dy);
     this.glance.heading -= dx * 0.16;
     this.glance.pitch = Math.max(-75, Math.min(25, this.glance.pitch + dy * 0.12));
   }
 
-  /** Higher or lower than the flight itself. */
+  /** Higher or lower than the flight itself, or closer to the aircraft. */
   raiseBy(share: number) {
+    if (this.view !== 'outside') return this.craft?.zoomBy(share);
     this.glance.raise = Math.max(0.04, Math.min(4, this.glance.raise * share));
   }
 
   private beforeDrawing = () => {
-    if (this.flight) this.lookOut(this.flight);
+    if (this.flight) this.goAlong(this.flight);
     this.setLight(this.widget.camera.positionCartographic.height);
   };
 
@@ -393,16 +430,41 @@ export class World {
     this.scene.light = this.daylight;
   }
 
-  private lookOut({ flight, share }: { flight: Flight; share: () => number }) {
-    const { position, altitude, heading } = statusAt(flight, share());
+  /** Where the aircraft is now, how it lies in the air, and where that puts the eye. */
+  private goAlong({ flight, share }: { flight: Flight; share: () => number }) {
+    const now = performance.now();
+    const seconds = Math.min(0.1, (now - this.drawn) / 1000);
+    this.drawn = now;
+    const along = share();
+    const { position, altitude, heading } = statusAt(flight, along);
+    // Never into a hill, whatever the simulated altitude says.
+    const height = Math.max(this.floor + 120, altitude);
+    const ahead = statusAt(flight, Math.min(1, along + 0.004));
+    const climb = Math.max(-1, Math.min(1, (ahead.altitude - altitude) / 1500));
+    // It never flies perfectly still.
+    const t = now / 1000;
+    const goal = {
+      pitch: 2 + climb * 7 + Math.sin(t * 0.31) * 0.25,
+      roll: Math.sin(t * 0.23) * 0.9 + Math.sin(t * 0.097) * 1.3,
+    };
+    this.smooth ??= { ...goal, height };
+    this.smooth.pitch = ease(this.smooth.pitch, goal.pitch, seconds, 0.8);
+    this.smooth.roll = ease(this.smooth.roll, goal.roll, seconds, 0.8);
+    this.smooth.height = ease(this.smooth.height, height, seconds, 0.9);
+    const pose = { ...position, height: this.smooth.height, heading, pitch: this.smooth.pitch, roll: this.smooth.roll };
+    this.craft?.place(pose, this.view, seconds);
+    if (this.view !== 'outside') return;
     const { heading: turned, pitch, raise } = this.glance;
-    const height = Math.max(this.floor + 260, altitude * raise + (1 - Math.min(1, raise)) * this.floor);
     this.widget.camera.setView({
-      destination: Cartesian3.fromDegrees(position.lon, position.lat, height),
+      destination: Cartesian3.fromDegrees(
+        position.lon,
+        position.lat,
+        Math.max(this.floor + 200, this.smooth.height * raise + (1 - Math.min(1, raise)) * this.floor),
+      ),
       orientation: new HeadingPitchRoll(
         CesiumMath.toRadians(heading + turned),
         CesiumMath.toRadians(Math.max(-89, pitch - 7 - 11 * Math.min(1, altitude / 11_000))),
-        0,
+        CesiumMath.toRadians(this.smooth.roll),
       ),
     });
   }
@@ -433,11 +495,14 @@ export class World {
   get state() {
     const slices = (this.scene as unknown as { _view: { frustumCommandsList: { near: number; far: number }[] } })._view.frustumCommandsList;
     return {
+      craft: this.craft?.ready ?? false,
       slices: slices.map(({ near, far }) => [near, far]), buildings: this.buildings.count, loaded: this.scene.globe.tilesLoaded, layers: this.scene.imageryLayers.length };
   }
 
   destroy() {
     this.gone = true;
+    this.craft?.destroy();
+    this.traffic?.destroy();
     clearInterval(this.timer);
     this.scene.preRender.removeEventListener(this.beforeDrawing);
     this.buildings.destroy();

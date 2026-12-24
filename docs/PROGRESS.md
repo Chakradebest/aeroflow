@@ -43,7 +43,6 @@ there, the barcode, and data from the first version.
 
 Waiting for later milestones, and not shown as if they worked:
 
-- Livery and starting camera: Milestone 5, with the aircraft models
 - Seat numbers and seat maps: Milestone 6. Until then you choose window, middle or aisle
 - Sound during the flight: Milestone 7
 - Saved and favorite routes: Milestone 8
@@ -62,6 +61,17 @@ standing still, 65 while turning.
 - [ ] Photo cities with a real Google or Cesium key. Tested against a stand-in only
 - [ ] Speed on an RTX 3050 or 4050
 
+## Milestones 4 and 5: live radar, aircraft and cameras
+
+Checked automatically, in the real app:
+
+- [x] The radar asks nothing before Online maps is on, labels the demonstration, shows missing facts as
+      "Not reported", and keeps old positions when the service fails
+- [x] The library shows every model, and the cameras in flight switch without errors
+- [x] Real traffic over Europe was seen on 24 December 2026
+
+- [ ] What happens at the daily limit of adsb.lol, with the real service. Tested against a stand-in only
+
 ## Known limits
 
 - Sharp photos cover the Netherlands, United States, Switzerland, Austria, Spain, France, the Czech
@@ -75,7 +85,7 @@ standing still, 65 while turning.
 - No range was found for the A321-100 and 737-900.
 - Times on the boarding pass are in your own time zone.
 
-- Milestones 4 to 9 aren't built. Their screens say so.
+- Milestones 6 to 9 aren't built. Their screens say so.
 - Clouds are one typical day, not today's weather.
 - Home shows no favorite aircraft, saved routes or achievements, because those don't exist yet.
 - The 8K pictures take about 300 MB of graphics memory, by calculation. Low quality takes far less.

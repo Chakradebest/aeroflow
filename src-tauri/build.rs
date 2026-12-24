@@ -15,6 +15,9 @@ fn main() {
             "open_data_folder",
             "keys",
             "key_set",
+            "radar_around",
+            "radar_find",
+            "radar_route",
         ]),
     ))
     .expect("the Tauri build step failed");

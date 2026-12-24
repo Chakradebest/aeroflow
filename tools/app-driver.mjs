@@ -120,7 +120,7 @@ export async function launch({ folder = newFolder(), port, args = '' }) {
     },
     text: () => app.run('document.body.innerText'),
     /** Clicks what has this name, for real: at its place, with the mouse. */
-    async click(name) {
+    async click(name, tries = 3) {
       let last;
       const place = await until(`"${name}" to hold still`, async () => {
         const at = await app.run(`(() => {
@@ -133,7 +133,7 @@ export async function launch({ folder = newFolder(), port, args = '' }) {
           const { x, y, width, height } = found.getBoundingClientRect();
           return { x: x + width / 2, y: y + height / 2 };
         })()`);
-        const still = at && last && at.x === last.x && at.y === last.y;
+        const still = at && last && Math.hypot(at.x - last.x, at.y - last.y) < 1;
         last = at;
         return still && at;
       });
@@ -142,6 +142,11 @@ export async function launch({ folder = newFolder(), port, args = '' }) {
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...place });
       await mouse('mousePressed');
       await mouse('mouseReleased');
+      // A panel that is still arriving can swallow a click. A person would see that and click again.
+      await sleep(120);
+      const missed = await app.run(`[...document.querySelectorAll('label')].some((e) =>
+        e.innerText?.trim() === ${JSON.stringify(name)} && e.querySelector('input[type=radio]')?.checked === false)`);
+      if (missed && tries > 1) await app.click(name, tries - 1);
     },
     type: (text) => send('Input.insertText', { text }),
     async key(key, code, modifiers = 0) {

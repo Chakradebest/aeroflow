@@ -3,6 +3,7 @@
 mod commands;
 mod desk;
 mod keys;
+mod radar;
 
 use std::{path::PathBuf, sync::Mutex, thread, time::Duration};
 
@@ -155,6 +156,9 @@ fn main() {
             commands::open_data_folder,
             keys::keys,
             keys::key_set,
+            radar::radar_around,
+            radar::radar_find,
+            radar::radar_route,
         ])
         .setup(|app| {
             let handle = app.handle();

@@ -3,16 +3,6 @@ import { open, type Screen } from '../lib/state';
 
 /** Screens that aren't built yet say so, instead of showing something that looks finished. */
 const PLANNED: Partial<Record<Screen, { title: string; what: string; milestone: number }>> = {
-  radar: {
-    title: 'Live radar',
-    what: 'Real aircraft in the air right now, from a licensed flight data provider.',
-    milestone: 4,
-  },
-  aircraft: {
-    title: 'Aircraft library',
-    what: 'Aircraft models and liveries, each with its source, license and accuracy.',
-    milestone: 5,
-  },
   cabin: {
     title: 'Cabins and seats',
     what: 'Seat maps, the view from each window seat, and a walk through the cabin.',

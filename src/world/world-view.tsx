@@ -3,6 +3,7 @@ import type { Flight, Session } from '../ipc';
 import { current, useKeys, usePreferences, useTheme } from '../lib/state';
 import { elapsedMs } from '../lib/time';
 import { motionOf } from '../theme/themes';
+import type { Camera } from './craft';
 import type { Look, View, World } from './world';
 
 /** CesiumJS is large, so it is only loaded once someone comes close. */
@@ -18,6 +19,8 @@ export function WorldView({
   look,
   start,
   flight,
+  camera = 'follow',
+  remember = true,
   onView,
   onProblem,
   ref,
@@ -26,6 +29,9 @@ export function WorldView({
   start: View;
   /** Looks out of this flight, instead of moving freely. */
   flight?: { flight: Flight; session: Session };
+  camera?: Camera;
+  /** Begins where the last one that remembers was left. */
+  remember?: boolean;
   onView?: (view: View) => void;
   onProblem?: (text: string) => void;
   ref?: Ref<World | null>;
@@ -63,13 +69,13 @@ export function WorldView({
           },
           {
             view: (view) => {
-              if (!latest.current.flight) last = view;
+              if (remember && !latest.current.flight) last = view;
               latest.current.onView?.(view);
             },
             problem: (text) => latest.current.onProblem?.(text),
           },
         );
-        if (!latest.current.flight) made.stand(last ?? latest.current.start);
+        if (!latest.current.flight) made.stand((remember && last) || latest.current.start);
         setWorld(made);
         // For the checks in tools/smoke.mjs.
         (globalThis as { aeroflowWorld?: World }).aeroflowWorld = made;
@@ -108,16 +114,19 @@ export function WorldView({
     return () => world.fly(null);
   }, [world, route]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new flight has to be told as well.
+  useEffect(() => world?.setCamera(camera), [world, camera, route]);
+
   const drag = (event: PointerEvent) => {
-    if (inFlight && event.buttons === 1) world?.glanceBy(event.movementX, event.movementY);
+    if (inFlight && camera !== 'free' && event.buttons === 1) world?.glanceBy(event.movementX, event.movementY);
   };
   return (
     <div
       className="world"
       data-ready={world !== null}
-      onPointerDown={(event) => inFlight && event.currentTarget.setPointerCapture(event.pointerId)}
+      onPointerDown={(event) => inFlight && camera !== 'free' && event.currentTarget.setPointerCapture(event.pointerId)}
       onPointerMove={drag}
-      onWheel={(event) => inFlight && world?.raiseBy(event.deltaY > 0 ? 1.12 : 1 / 1.12)}
+      onWheel={(event) => inFlight && camera !== 'free' && world?.raiseBy(event.deltaY > 0 ? 1.12 : 1 / 1.12)}
     >
       <div ref={place} className="world-canvas" />
       <div ref={credits} className="world-credits" />

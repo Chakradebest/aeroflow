@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Aircraft library: 34 approximate models, made for AeroFlow in Blender, in airline colors without logos
+- Nine cameras in flight: follow, rear, front, side, wing, above, orbit, straight ahead and free
+- Live radar with real aircraft from adsb.lol, search, filters, details and trails, and a labeled demonstration
 - Explore Earth, drawn by CesiumJS: terrain, 3D buildings with photo roofs, aerial photos, four map styles
 - The view from the aircraft, full screen, and switches for names, airports, borders and roads
 - Photo cities with a key of your own

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (24 December 2026)
+
+- The Earth comes back by itself after the graphics card was reset, for example after sleep
+
 ## 1.0.0 (24 December 2026)
 
 The first public version.

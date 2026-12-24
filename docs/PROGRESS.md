@@ -119,6 +119,9 @@ Done by GitHub on machines of its own, for every release:
       code, and it starts
 - [x] Linux: the .deb installs, the app starts, six screens were looked at; the AppImage starts too
 
+- [x] macOS draws the map, a cabin and an aircraft correctly. GitHub's Macs are virtual and show no 3D at all, not
+      even in Safari, so copies of the drawn pictures were looked at instead
+
 - [ ] macOS and Linux on real computers with real graphics cards, and everything beyond starting there:
       sound, keys, tray, notifications, the small window
 - [ ] The .rpm. It is built, but not installed anywhere

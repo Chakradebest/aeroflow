@@ -1,4 +1,4 @@
-import { type PointerEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { type PointerEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Flight, Session } from '../ipc';
 import { current, useKeys, usePreferences, useTheme } from '../lib/state';
 import { elapsedMs } from '../lib/time';
@@ -23,6 +23,7 @@ export function WorldView({
   remember = true,
   onView,
   onProblem,
+  children,
   ref,
 }: {
   look: Look;
@@ -34,6 +35,8 @@ export function WorldView({
   remember?: boolean;
   onView?: (view: View) => void;
   onProblem?: (text: string) => void;
+  /** Drawn over the landscape, but under its credits. */
+  children?: (world: World | null) => ReactNode;
   ref?: Ref<World | null>;
 }) {
   const place = useRef<HTMLDivElement>(null);
@@ -117,18 +120,20 @@ export function WorldView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new flight has to be told as well.
   useEffect(() => world?.setCamera(camera), [world, camera, route]);
 
+  const follows = inFlight && camera !== 'free' && camera !== 'inside';
   const drag = (event: PointerEvent) => {
-    if (inFlight && camera !== 'free' && event.buttons === 1) world?.glanceBy(event.movementX, event.movementY);
+    if (follows && event.buttons === 1) world?.glanceBy(event.movementX, event.movementY);
   };
   return (
     <div
       className="world"
       data-ready={world !== null}
-      onPointerDown={(event) => inFlight && camera !== 'free' && event.currentTarget.setPointerCapture(event.pointerId)}
+      onPointerDown={(event) => follows && event.currentTarget.setPointerCapture(event.pointerId)}
       onPointerMove={drag}
-      onWheel={(event) => inFlight && camera !== 'free' && world?.raiseBy(event.deltaY > 0 ? 1.12 : 1 / 1.12)}
+      onWheel={(event) => follows && world?.raiseBy(event.deltaY > 0 ? 1.12 : 1 / 1.12)}
     >
       <div ref={place} className="world-canvas" />
+      {children?.(world)}
       <div ref={credits} className="world-credits" />
     </div>
   );

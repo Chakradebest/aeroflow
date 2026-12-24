@@ -49,8 +49,14 @@ const linear = (hex: string): [number, number, number, number] => {
   return [part(16), part(8), part(0), 1];
 };
 
-/** Paints a model, by changing the colors in its description. The shape is left alone. */
-export function paint(model: ArrayBuffer, livery: Livery): Uint8Array<ArrayBuffer> {
+/** What surrounds someone in the cabin. */
+const HULL = new Set(['top', 'stripe', 'side', 'belly', 'glass', 'seam']);
+
+/**
+ * Paints a model, by changing the colors in its description. The shape is left alone, except that `open`
+ * leaves out the hull, for looking out of its windows. Wings, engines and tail stay.
+ */
+export function paint(model: ArrayBuffer, livery: Livery, open = false): Uint8Array<ArrayBuffer> {
   const view = new DataView(model);
   if (view.getUint32(0, true) !== 0x46546c67) throw new Error('Not a GLB model');
   const length = view.getUint32(12, true);
@@ -59,6 +65,11 @@ export function paint(model: ArrayBuffer, livery: Livery): Uint8Array<ArrayBuffe
     const color = livery[material.name as keyof Livery];
     if (color) material.pbrMetallicRoughness = { ...material.pbrMetallicRoughness, baseColorFactor: linear(color) };
   }
+  if (open)
+    for (const mesh of description.meshes ?? [])
+      mesh.primitives = mesh.primitives.filter(
+        ({ material }: { material: number }) => !HULL.has(description.materials?.[material]?.name),
+      );
   let text = JSON.stringify(description);
   // Parts of the file start at multiples of four.
   while (new TextEncoder().encode(text).length % 4) text += ' ';

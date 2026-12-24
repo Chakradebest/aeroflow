@@ -76,7 +76,7 @@ function BoardingPass({ flight, plan, task }: { flight: Flight; plan: Plan; task
           <Fact label="Lands">{timeOfDay(now + secs * 1000)}</Fact>
           <Fact label="Aircraft">{aircraft}</Fact>
           <Fact label="Cabin">{cabin}</Fact>
-          <Fact label="Seat">{SEATS[flight.seat]}</Fact>
+          <Fact label="Seat">{flight.seatNumber ?? SEATS[flight.seat]}</Fact>
           <Fact label="Duration">{duration(secs)}</Fact>
         </dl>
         <footer>
@@ -90,7 +90,7 @@ function BoardingPass({ flight, plan, task }: { flight: Flight; plan: Plan; task
         </b>
         <dl>
           <Fact label="Flight">{number}</Fact>
-          <Fact label="Seat">{SEATS[flight.seat]}</Fact>
+          <Fact label="Seat">{flight.seatNumber ?? SEATS[flight.seat]}</Fact>
           <Fact label="Cabin">{cabin}</Fact>
         </dl>
         <Barcode text={number} />

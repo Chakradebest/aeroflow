@@ -146,7 +146,7 @@ export function Backdrop() {
   useEffect(() => earth.current?.go(pose), [pose]);
 
   const outside = useOutside();
-  const covered = screen === 'earth' || screen === 'radar' || (screen === 'flight' && outside && route?.session != null);
+  const covered = screen === 'earth' || screen === 'radar' || screen === 'cabin' || (screen === 'flight' && outside && route?.session != null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new Earth has to be told again.
   useEffect(() => earth.current?.rest(covered), [covered, earthQuality]);
 

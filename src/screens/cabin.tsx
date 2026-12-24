@@ -1,0 +1,236 @@
+import { Armchair, Check, Footprints, Gauge } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type { Place } from '../cabin/cabin';
+import { CabinCanvas } from '../cabin/cabin-canvas';
+import { layoutOf, type Seat, seatById, seatFor } from '../cabin/layout';
+import { type Mood, MOODS } from '../cabin/look';
+import { SeatMap } from '../cabin/seat-map';
+import { Segmented, Switch } from '../components/controls';
+import { aircraftNamed, fullName } from '../data/aircraft';
+import { AIRLINES } from '../data/airlines';
+import { airlineOf, cabinName, edit } from '../flight/draft';
+import { Glass } from '../glass/glass';
+import type { SeatWish } from '../ipc';
+import { open, setDraft, useDraft, useImmersed, useSession } from '../lib/state';
+import { FullscreenButton } from '../shell/fullscreen';
+
+type Way = Place['kind'];
+
+/** Light and blinds stay as they were chosen, in the cabin and in flight. */
+export const comfort: { mood: Mood; shades: boolean } = { mood: 'day', shades: false };
+
+export function Comfort({ onChange }: { onChange: () => void }) {
+  return (
+    <>
+      <Segmented
+        label="Cabin light"
+        value={comfort.mood}
+        options={(Object.keys(MOODS) as Mood[]).map((value) => ({ value, label: MOODS[value].label }))}
+        onChange={(mood) => {
+          comfort.mood = mood;
+          onChange();
+        }}
+      />
+      <div className="comfort-shades">
+        Window shades
+        <Switch
+          label="Window shades"
+          checked={comfort.shades}
+          onChange={(shades) => {
+            comfort.shades = shades;
+            onChange();
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
+export function CabinScreen() {
+  const draft = useDraft();
+  const immersed = useImmersed();
+  const session = useSession();
+  const flying = session?.flight ? { session, flight: session.flight } : undefined;
+  const [airline, setAirline] = useState(flying?.flight.airline ?? draft.airline);
+  const [aircraft, setAircraft] = useState(
+    flying?.flight.aircraft.replace(/^(Airbus|Boeing) /, '') ?? draft.aircraft,
+  );
+  const layout = useMemo(() => layoutOf(airline, aircraft), [airline, aircraft]);
+  const [seat, setSeat] = useState<Seat | undefined>(
+    () =>
+      layout &&
+      (seatById(layout, flying ? flying.flight.seatNumber : draft.seatNumber) ??
+        seatFor(layout, flying?.flight.cabin ?? draft.cabin, flying?.flight.seat ?? draft.seat)),
+  );
+  const [way, setWay] = useState<Way>('seat');
+  const [wish, setWish] = useState<SeatWish | 'any'>('any');
+  const [deckIndex, setDeck] = useState(seat?.deck ?? 0);
+  const [problem, setProblem] = useState('');
+  const [, refresh] = useState(0);
+  const deck = layout?.decks[deckIndex];
+  const place = useMemo<Place | undefined>(
+    () => (way === 'cockpit' ? { kind: 'cockpit' } : way === 'walk' ? { kind: 'walk', deck: deckIndex } : seat && { kind: 'seat', seat }),
+    [way, seat, deckIndex],
+  );
+
+  const change = (nextAirline: string, wanted: string) => {
+    const { fleet } = airlineOf(nextAirline);
+    const next = fleet.some((entry) => entry.aircraft === wanted) ? wanted : (fleet[0]?.aircraft ?? '');
+    const made = layoutOf(nextAirline, next);
+    setAirline(nextAirline);
+    setAircraft(next);
+    setSeat(made && (seatFor(made, seat?.cabin ?? 'economy', 'window') ?? made.seats[0]));
+    setDeck(0);
+    setProblem('');
+  };
+  const choose = (next: Seat) => {
+    setSeat(next);
+    setDeck(next.deck);
+    setWay('seat');
+  };
+  const rows = deck ? [...new Set(deck.seats.map(({ row }) => row))] : [];
+  const jump = (row: number) => {
+    const own = deck?.seats.filter((one) => one.row === row && !one.blocked) ?? [];
+    const next = own.find(({ kind }) => kind === wish) ?? own.find(({ kind }) => kind === 'window') ?? own[0];
+    if (next) choose(next);
+  };
+  const taken = flying && seat?.id === flying.flight.seatNumber && airline === flying.flight.airline;
+
+  return (
+    <div className="cabin-screen">
+      {place && (
+        <CabinCanvas
+          {...{ airline, aircraft, place, flying }}
+          mood={comfort.mood}
+          shades={comfort.shades}
+          aside={immersed ? 0 : 440}
+          onPick={choose}
+          onProblem={setProblem}
+        />
+      )}
+      <Glass className="cabin-panel">
+        <h1>Cabins and seats</h1>
+        <div className="cabin-choice">
+          <select className="field" aria-label="Airline" value={airline} onChange={(event) => change(event.target.value, aircraft)}>
+            {[...AIRLINES]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map(({ code, name }) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+          </select>
+          <select className="field" aria-label="Aircraft" value={aircraft} onChange={(event) => change(airline, event.target.value)}>
+            {airlineOf(airline).fleet.map((entry) => {
+              const known = aircraftNamed(entry.aircraft);
+              return (
+                <option key={entry.aircraft} value={entry.aircraft}>
+                  {known ? fullName(known) : entry.aircraft}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+        {layout && layout.decks.length > 1 && (
+          <Segmented
+            label="Deck"
+            value={deckIndex}
+            options={layout.decks.map(({ name }, value) => ({ value, label: name }))}
+            onChange={setDeck}
+          />
+        )}
+        <div className="cabin-choice">
+          <Segmented
+            label="Kind of seat"
+            value={wish}
+            options={[
+              { value: 'any', label: 'All' },
+              { value: 'window', label: 'Window' },
+              { value: 'middle', label: 'Middle' },
+              { value: 'aisle', label: 'Aisle' },
+            ]}
+            onChange={setWish}
+          />
+          <select className="field" aria-label="Row" value={seat?.deck === deckIndex ? seat.row : ''} onChange={(event) => jump(Number(event.target.value))}>
+            {seat?.deck !== deckIndex && <option value="">Row</option>}
+            {rows.map((row, i) => (
+              <option key={row} value={row}>
+                Row {row}
+                {i === 0 ? ', front' : i === rows.length - 1 ? ', rear' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="scroll">
+          {deck && <SeatMap deck={deck} airline={airline} chosen={seat} wish={wish} onChoose={choose} />}
+          <p className="hint">
+            Seats per class are from Wikipedia ({airlineOf(airline).asOf}), one of the airline's configurations. Row
+            numbers, spacing, galleys and doors are approximate.
+            {layout?.middleFree && ' In Business Class the middle seat stays free.'}
+            {layout?.varies && ' The size of Business Class changes per flight.'}
+          </p>
+        </div>
+      </Glass>
+      <Glass className="cabin-bar" role="toolbar" aria-label="View">
+        <button type="button" className="button quiet" aria-pressed={way === 'seat'} onClick={() => setWay('seat')}>
+          <Armchair />
+          Sit
+        </button>
+        <button type="button" className="button quiet" aria-pressed={way === 'walk'} onClick={() => setWay('walk')}>
+          <Footprints />
+          Walk
+        </button>
+        <button type="button" className="button quiet" aria-pressed={way === 'cockpit'} onClick={() => setWay('cockpit')}>
+          <Gauge />
+          Cockpit
+        </button>
+        <Comfort onChange={() => refresh((n) => n + 1)} />
+        <FullscreenButton />
+      </Glass>
+      <Glass className="cabin-facts">
+        {way === 'cockpit' ? (
+          <>
+            <h2>Observer seat</h2>
+            <p className="hint">
+              An approximate flight deck, not one exact type. The instruments follow the flight, and can't be operated.
+            </p>
+          </>
+        ) : way === 'walk' ? (
+          <>
+            <h2>Walk through the cabin</h2>
+            <p className="hint">Arrow keys or W A S D to walk, drag to look around, click a seat to sit down.</p>
+          </>
+        ) : (
+          seat && (
+            <>
+              <h2 className="figure">{seat.id}</h2>
+              <p>
+                {cabinName(airline, seat.cabin)}, {seat.kind} seat
+              </p>
+              {session ? (
+                <p className="hint">{taken ? 'Your seat on this flight.' : 'You can choose a seat for your next flight.'}</p>
+              ) : (
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={() => {
+                    setDraft({ ...edit(draft, { airline, aircraft, cabin: seat.cabin, seat: seat.kind }), aircraft, cabin: seat.cabin, seatNumber: seat.id });
+                    open('create');
+                  }}
+                >
+                  <Check />
+                  Take this seat
+                </button>
+              )}
+            </>
+          )
+        )}
+        {problem && (
+          <p className="warning" role="alert">
+            {problem}
+          </p>
+        )}
+      </Glass>
+    </div>
+  );
+}

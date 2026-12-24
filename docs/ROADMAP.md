@@ -7,7 +7,7 @@
 | 3. Geographical Earth | Done |
 | 4. Live radar | Done |
 | 5. Aircraft and cameras | Done |
-| 6. Cabins, seats and window views | Planned |
-| 7. Sound | Planned |
+| 6. Cabins, seats and window views | Done |
+| 7. Sound | Done |
 | 8. Productivity: full statistics, achievements, schedules | Planned |
 | 9. Release | Planned |

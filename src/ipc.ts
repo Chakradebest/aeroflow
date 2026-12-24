@@ -40,6 +40,10 @@ export interface Flight {
   to: Place;
   cabin: Cabin;
   seat: SeatWish;
+  /** Like "23A". Missing on flights from before there were seat maps. */
+  seatNumber?: string | null;
+  /** "cabin", "silent", or the name of a mix. */
+  sound?: string | null;
 }
 
 export interface Session {
@@ -125,6 +129,14 @@ export interface Preferences {
   keepInTray: boolean;
   /** Maps from the internet. Off until the user turns it on. */
   online: boolean;
+  soundVolume: number;
+  /** Seconds. */
+  soundFade: number;
+  soundMix: Record<string, number>;
+  soundMixes: { name: string; sounds: Record<string, number> }[];
+  /** What a new flight sounds like: "cabin", "silent", or the name of a mix. */
+  flightSound: string;
+  soundPauses: boolean;
 }
 
 export type KeyOwner = 'google' | 'cesium';

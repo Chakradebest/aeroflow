@@ -4,6 +4,7 @@ import { Backdrop } from '../earth/backdrop';
 import { FrostedTone, Glass } from '../glass/glass';
 import { api } from '../ipc';
 import { attempt, change, current, dismissProblem, open, useProblem, useScreen } from '../lib/state';
+import { CabinScreen } from '../screens/cabin';
 import { CreateScreen } from '../screens/create';
 import { ExploreScreen } from '../screens/explore';
 import { FlightScreen } from '../screens/flight';
@@ -13,6 +14,8 @@ import { LogScreen } from '../screens/log';
 import { PlannedScreen } from '../screens/planned';
 import { RadarScreen } from '../screens/radar';
 import { SettingsScreen } from '../screens/settings';
+import { SoundScreen } from '../screens/sound';
+import { useFlightSound } from '../sound/use-flight-sound';
 import { immerse, isImmersed, LeaveFullscreen } from './fullscreen';
 import { Navigation, SCREENS } from './navigation';
 import { TitleBar } from './title-bar';
@@ -38,6 +41,7 @@ function onKey(event: KeyboardEvent) {
 
 export function App() {
   const screen = useScreen();
+  useFlightSound();
   useEffect(() => {
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
@@ -61,6 +65,10 @@ export function App() {
           <FlightScreen />
         ) : screen === 'aircraft' ? (
           <LibraryScreen />
+        ) : screen === 'cabin' ? (
+          <CabinScreen />
+        ) : screen === 'sound' ? (
+          <SoundScreen />
         ) : screen === 'log' ? (
           <LogScreen />
         ) : screen === 'settings' ? (

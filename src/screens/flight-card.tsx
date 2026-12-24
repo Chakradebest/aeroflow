@@ -1,4 +1,4 @@
-import { cabinName, SEATS } from '../flight/draft';
+import { cabinName, seatName } from '../flight/draft';
 import { type Stage, statusAt } from '../flight/route';
 import { Glass } from '../glass/glass';
 import type { Flight } from '../ipc';
@@ -31,7 +31,7 @@ export function FlightCard({ flight, share }: { flight: Flight; share: number })
       <p className="hint">
         {flight.airlineName} {flight.number}, {flight.aircraft}
         <br />
-        {cabinName(flight.airline, flight.cabin)}, {SEATS[flight.seat].toLowerCase()} seat
+        {cabinName(flight.airline, flight.cabin)}, {seatName(flight)}
       </p>
     </Glass>
   );

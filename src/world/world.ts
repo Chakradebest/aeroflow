@@ -29,6 +29,7 @@ import {
   WebMercatorTilingScheme,
 } from './cesium';
 import { subsolarPoint } from '../earth/sun';
+import type { Eye } from '../cabin/cabin';
 import { statusAt } from '../flight/route';
 import type { Flight, Preferences } from '../ipc';
 import type { Theme } from '../theme/themes';
@@ -346,6 +347,7 @@ export class World {
   setCamera(view: Camera) {
     if (this.gone) return;
     this.view = view;
+    if (view !== 'inside') this.setAngle(CesiumMath.toRadians(60));
     this.craft?.reset();
     this.scene.screenSpaceCameraController.enableInputs = !this.flight || view === 'free';
   }
@@ -430,6 +432,28 @@ export class World {
     this.scene.light = this.daylight;
   }
 
+  /** Set by a cabin: where its passenger looks from. */
+  private lead: (() => Eye | undefined) | undefined;
+  sitIn(lead: (() => Eye | undefined) | undefined) {
+    this.lead = lead;
+  }
+
+  private lookFromSeat() {
+    const eye = this.lead?.();
+    if (!eye) return;
+    this.craft?.within(eye);
+    // Cesium measures along the longer side of the picture.
+    const { clientWidth, clientHeight } = this.scene.canvas;
+    const wide = clientWidth / Math.max(1, clientHeight);
+    const upright = CesiumMath.toRadians(eye.fov);
+    this.setAngle(wide > 1 ? 2 * Math.atan(Math.tan(upright / 2) * wide) : upright);
+  }
+
+  private setAngle(fov: number) {
+    const frustum = this.scene.camera.frustum as { fov?: number };
+    if (frustum.fov !== undefined && Math.abs(frustum.fov - fov) > 1e-5) frustum.fov = fov;
+  }
+
   /** Where the aircraft is now, how it lies in the air, and where that puts the eye. */
   private goAlong({ flight, share }: { flight: Flight; share: () => number }) {
     const now = performance.now();
@@ -453,6 +477,7 @@ export class World {
     this.smooth.height = ease(this.smooth.height, height, seconds, 0.9);
     const pose = { ...position, height: this.smooth.height, heading, pitch: this.smooth.pitch, roll: this.smooth.roll };
     this.craft?.place(pose, this.view, seconds);
+    if (this.view === 'inside') return this.lookFromSeat();
     if (this.view !== 'outside') return;
     const { heading: turned, pitch, raise } = this.glance;
     this.widget.camera.setView({

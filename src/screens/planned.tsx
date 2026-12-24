@@ -3,16 +3,6 @@ import { open, type Screen } from '../lib/state';
 
 /** Screens that aren't built yet say so, instead of showing something that looks finished. */
 const PLANNED: Partial<Record<Screen, { title: string; what: string; milestone: number }>> = {
-  cabin: {
-    title: 'Cabins and seats',
-    what: 'Seat maps, the view from each window seat, and a walk through the cabin.',
-    milestone: 6,
-  },
-  sound: {
-    title: 'Sound library',
-    what: 'Cabin ambience, weather and noise, with a mixer and presets.',
-    milestone: 7,
-  },
   statistics: {
     title: 'Statistics',
     what: 'Trends by week and month. Home already shows today and this week.',

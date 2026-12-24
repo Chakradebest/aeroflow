@@ -9,8 +9,6 @@ export interface FleetEntry {
   aircraft: string;
   /** Classes that the source lists for this type, in at least one configuration. */
   cabins: Cabin[];
-  /** The source gave no readable classes, so only Economy is offered. */
-  unconfirmed?: true;
   leaving?: true;
 }
 
@@ -34,17 +32,16 @@ const CLASSES: Record<string, Cabin> = {
   Y: 'economy',
 };
 
-/** "787-9 JWY": the type, then its classes. `?` stands for unconfirmed, `-` for leaving. */
+/** "787-9 JWY": the type, then its classes. `-` stands for leaving. */
 const fleet = (lines: string): FleetEntry[] =>
   lines
     .trim()
     .split('\n')
     .map((line) => {
-      const [, aircraft = '', classes = '', marks = ''] = /^\s*(.+) ([FJWY]+)([?-]*)$/.exec(line) ?? [];
+      const [, aircraft = '', classes = '', marks = ''] = /^\s*(.+) ([FJWY]+)(-?)$/.exec(line) ?? [];
       return {
         aircraft,
         cabins: [...classes].map((letter) => CLASSES[letter] as Cabin),
-        ...(marks.includes('?') && { unconfirmed: true as const }),
         ...(marks.includes('-') && { leaving: true as const }),
       };
     });
@@ -91,9 +88,9 @@ export const AIRLINES: Airline[] = [
       717-200 FY-
       737-800 FY
       737-900ER FY
-      757-200 Y?
+      757-200 FY
       757-300 FY
-      767-300ER Y?-
+      767-300ER JWY-
       767-400ER JWY
       A220-100 FY
       A220-300 FY
@@ -104,7 +101,7 @@ export const AIRLINES: Airline[] = [
       A330-200 JWY
       A330-300 JWY
       A330-900 JWY
-      A350-900 Y?`),
+      A350-900 JWY`),
   },
   {
     code: 'AI', icao: 'AIC', callsign: 'AIRINDIA', name: 'Air India', country: 'India',
@@ -147,7 +144,7 @@ export const AIRLINES: Airline[] = [
     asOf: 'June 2026', source: wiki('American_Airlines_fleet'),
     fleet: fleet(`
       737-800 JY
-      737 MAX 8 Y?
+      737 MAX 8 JY
       777-200ER JWY
       777-300ER FJWY
       787-8 JWY
@@ -162,15 +159,15 @@ export const AIRLINES: Airline[] = [
     code: 'XC', icao: 'CAI', callsign: 'CORENDON', name: 'Corendon Airlines', country: 'Türkiye',
     hubs: ['AYT', 'ADB'], asOf: 'August 2025', source: wiki('Corendon_Airlines'),
     fleet: fleet(`
-      737-800 Y?
-      737 MAX 8 Y?`),
+      737-800 Y
+      737 MAX 8 Y`),
   },
   {
     code: 'CD', icao: 'CND', callsign: 'DUTCH CORENDON', name: 'Corendon Dutch Airlines',
     country: 'Netherlands', hubs: ['AMS', 'MST'], asOf: 'August 2025',
     source: wiki('Corendon_Dutch_Airlines'),
     fleet: fleet(`
-      737 MAX 9 Y?`),
+      737 MAX 9 Y`),
   },
   {
     code: 'OR', icao: 'TFL', callsign: 'ORANGE', name: 'TUI fly Netherlands', country: 'Netherlands',
@@ -185,7 +182,7 @@ export const AIRLINES: Airline[] = [
     asOf: 'August 2025', source: wiki('TUI_Airways'),
     fleet: fleet(`
       737-800 Y-
-      737 MAX 8 Y?
+      737 MAX 8 Y
       787-8 WY
       787-9 WY`),
   },

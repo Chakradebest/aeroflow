@@ -96,7 +96,6 @@ export function LibraryScreen() {
         </Setting>
         <p className="hint">
           Cabins: {entry?.cabins.map((cabin) => cabinName(wearing, cabin)).join(', ')}
-          {entry?.unconfirmed && ' (others not confirmed)'}
           {entry?.leaving && '. Leaving this fleet'}
         </p>
         {problem && <p className="warning">{problem}</p>}

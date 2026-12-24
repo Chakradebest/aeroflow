@@ -12,6 +12,10 @@ The MIT license covers AeroFlow's code. It does not cover the files below.
 | `src/data/airlines.ts`, `aircraft.ts` | Facts from the Wikipedia pages that each entry names, read on 23 December 2026 | Facts only; no text was copied |
 | `public/aircraft/*.glb`, `*.png` | Made for AeroFlow by `tools/blender/aircraft.py`, from published length, span, height and fuselage width. **Approximate**: the outlines and proportions follow the real type, but details don't | MIT |
 | `src/aircraft/livery.ts` | Color schemes that resemble the airlines'. No logos, names or artwork | MIT |
+| `public/cabin/*.glb` | Made for AeroFlow by `tools/blender/cabin.py` and `cockpit.py`. Cabin widths are published figures, the rest is estimated. Light is path traced and baked. **Approximate** for cabins, **generic** for the two cockpits | MIT |
+| `src/cabin/plans.ts` | Seats per class from the Wikipedia fleet tables named in `airlines.ts`, read on 24 December 2026. Seats side by side are the usual number per type; row numbers, spacing, galleys and doors are AeroFlow's own arrangement: **approximate** | Facts only |
+| `src/cabin/look.ts` | Cabin colors that resemble the airlines'. No logos or patterns | MIT |
+| All sounds | Calculated while the app runs, by `src/sound/synth.ts`. Nothing is recorded, so no aircraft sound is authentic | MIT |
 | B612 Mono (from `@fontsource/b612-mono`) | [B612](https://github.com/polarsys/b612) | SIL Open Font License 1.1 |
 | `src-tauri/icons` | Drawn for AeroFlow | MIT |
 

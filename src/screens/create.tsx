@@ -15,20 +15,23 @@ import {
   kmOf,
   planOf,
   reaches,
+  seatOf,
   SEATS,
 } from '../flight/draft';
 import { realSeconds } from '../flight/route';
 import { Glass } from '../glass/glass';
 import type { SeatWish } from '../ipc';
-import { open, setDraft, useDraft, useSession } from '../lib/state';
+import { open, setDraft, useDraft, usePreferences, useSession } from '../lib/state';
 import { duration, planSeconds } from '../lib/time';
 import { Boarding } from './boarding';
+import { SoundChoice } from '../sound/sound-choice';
 import { PlanPicker } from './plan-picker';
 
 export function CreateScreen() {
   const session = useSession();
   const draft = useDraft();
   const [boarding, setBoarding] = useState(false);
+  const { flightSound } = usePreferences();
   if (session)
     return (
       <div className="centered">
@@ -41,7 +44,7 @@ export function CreateScreen() {
         </Glass>
       </div>
     );
-  const flight = flightOf(draft);
+  const flight = flightOf(draft, flightSound);
   if (boarding && flight)
     return (
       <Boarding
@@ -60,6 +63,7 @@ function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
   const change = (changes: Partial<Draft>) => setDraft(edit(draft, changes));
   const airline = airlineOf(draft.airline);
   const entry = entryOf(draft);
+  const seat = seatOf(draft);
   const distance = kmOf(draft);
   const aircraft = aircraftNamed(draft.aircraft);
   const real = distance === undefined ? undefined : realSeconds(distance, aircraft?.cruiseKmh);
@@ -167,10 +171,7 @@ function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
                 )}
               </select>
             </Setting>
-            <Setting
-              label="Cabin"
-              hint={entry?.unconfirmed && "This aircraft's other classes aren't confirmed yet."}
-            >
+            <Setting label="Cabin">
               <Segmented
                 label="Cabin"
                 value={draft.cabin}
@@ -181,16 +182,29 @@ function Form({ draft, onDone }: { draft: Draft; onDone: () => void }) {
                 onChange={(cabin) => change({ cabin })}
               />
             </Setting>
-            <Setting label="Seat" hint="Seat maps with numbers come with milestone 6.">
+            <Setting
+              label="Seat"
+              hint={
+                <>
+                  {seat ? `You sit in ${seat.id}. ` : ''}
+                  <button type="button" className="link" onClick={() => open('cabin')}>
+                    Choose on the seat map
+                  </button>
+                </>
+              }
+            >
               <Segmented
                 label="Seat"
-                value={draft.seat}
+                value={seat?.kind ?? draft.seat}
                 options={(Object.keys(SEATS) as SeatWish[]).map((value) => ({
                   value,
                   label: SEATS[value],
                 }))}
-                onChange={(seat) => change({ seat })}
+                onChange={(wish) => change({ seat: wish, seatNumber: null })}
               />
+            </Setting>
+            <Setting label="Sound" hint="What you hear on the way. You can change it in flight.">
+              <SoundChoice />
             </Setting>
           </section>
 

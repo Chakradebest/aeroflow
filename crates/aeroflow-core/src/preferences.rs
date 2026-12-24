@@ -1,6 +1,8 @@
 //! What the user can change. Unknown or broken values fall back to the default one by one,
 //! so an old or hand-edited settings file never costs the rest of the settings.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -40,6 +42,26 @@ choices!(Quality {
     Ultra
 });
 
+/// Volumes in percent, by the name of the sound. The interface knows the names.
+pub type Mix = BTreeMap<String, u32>;
+
+/// A mix that the user made.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedMix {
+    pub name: String,
+    pub sounds: Mix,
+}
+
+fn clean_mix(mix: &mut Mix) {
+    mix.retain(|name, volume| {
+        *volume = (*volume).min(100);
+        *volume > 0 && (1..=24).contains(&name.len())
+    });
+    while mix.len() > 24 {
+        mix.pop_last();
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preferences {
@@ -71,6 +93,17 @@ pub struct Preferences {
     pub keep_in_tray: bool,
     /// Maps from the internet. Nothing is fetched before the user turns this on.
     pub online: bool,
+    /// From 0 to 100.
+    pub sound_volume: u32,
+    /// Seconds that sounds take to come and go.
+    pub sound_fade: u32,
+    /// What the Sound library plays.
+    pub sound_mix: Mix,
+    pub sound_mixes: Vec<SavedMix>,
+    /// What a new flight sounds like: "cabin", "silent", or the name of a mix.
+    pub flight_sound: String,
+    /// Hold the sound while the flight is on hold.
+    pub sound_pauses: bool,
 }
 
 impl Default for Preferences {
@@ -99,6 +132,12 @@ impl Default for Preferences {
             notifications: true,
             keep_in_tray: true,
             online: false,
+            sound_volume: 60,
+            sound_fade: 3,
+            sound_mix: Mix::new(),
+            sound_mixes: Vec::new(),
+            flight_sound: "cabin".into(),
+            sound_pauses: true,
         }
     }
 }
@@ -142,6 +181,7 @@ impl Preferences {
             &mut self.blur,
             &mut self.refraction,
             &mut self.motion_amount,
+            &mut self.sound_volume,
         ] {
             *share = (*share).min(100);
         }
@@ -149,6 +189,18 @@ impl Preferences {
         self.frame_rate = self.frame_rate.clamp(15, 144);
         self.daily_goal = self.daily_goal.clamp(5, 18 * 60);
         self.weekly_goal = self.weekly_goal.clamp(5, 7 * 18 * 60);
+        self.sound_fade = self.sound_fade.min(15);
+        clean_mix(&mut self.sound_mix);
+        self.sound_mixes.truncate(40);
+        for mix in &mut self.sound_mixes {
+            mix.name = mix.name.trim().chars().take(40).collect();
+            clean_mix(&mut mix.sounds);
+        }
+        self.sound_mixes
+            .retain(|mix| !mix.name.is_empty() && !mix.sounds.is_empty());
+        if self.flight_sound.is_empty() || self.flight_sound.chars().count() > 40 {
+            self.flight_sound = usual.flight_sound;
+        }
         if self.quick_plan.check().is_err() {
             self.quick_plan = usual.quick_plan;
         }
@@ -190,6 +242,24 @@ mod tests {
         };
         let value = serde_json::to_value(&mine).expect("serializes");
         assert_eq!(Preferences::from_value(&value), mine);
+    }
+
+    #[test]
+    fn mixes_are_kept_within_reason() {
+        let read = Preferences::from_value(&json!({
+            "soundVolume": 400,
+            "soundFade": 99,
+            "soundMix": { "rain": 250, "wind": 0, "": 5 },
+            "soundMixes": [
+                { "name": "  Mine ", "sounds": { "fire": 30 } },
+                { "name": "", "sounds": { "fire": 30 } },
+                { "name": "Empty", "sounds": {} }
+            ]
+        }));
+        assert_eq!((read.sound_volume, read.sound_fade), (100, 15));
+        assert_eq!(read.sound_mix, Mix::from([("rain".into(), 100)]));
+        assert_eq!(read.sound_mixes.len(), 1);
+        assert_eq!(read.sound_mixes[0].name, "Mine");
     }
 
     #[test]

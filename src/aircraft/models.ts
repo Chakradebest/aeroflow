@@ -24,8 +24,8 @@ const files = new Cache<ArrayBuffer>(4, async (name) => {
   return answer.arrayBuffer();
 });
 
-export const paintedModel = async (aircraft: string, airline: string) =>
-  paint(await files.get(modelOf(aircraft)), liveryOf(airline));
+export const paintedModel = async (aircraft: string, airline: string, open = false) =>
+  paint(await files.get(modelOf(aircraft)), liveryOf(airline), open);
 
 /** Length in meters, for placing cameras. Published figures. */
 const LENGTHS: Record<string, number> = {

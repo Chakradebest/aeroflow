@@ -2,6 +2,7 @@
 import { aircraftNamed, fullName } from '../data/aircraft';
 import { AIRLINES, type Airline, type FleetEntry } from '../data/airlines';
 import type { Cabin, Flight, Place, Plan, SeatWish } from '../ipc';
+import { layoutOf, type Seat, seatById, seatFor } from '../cabin/layout';
 import { distanceKm, realSeconds, virtualNumber } from './route';
 
 export interface Draft {
@@ -11,6 +12,8 @@ export interface Draft {
   aircraft: string;
   cabin: Cabin;
   seat: SeatWish;
+  /** Chosen on the seat map. Otherwise a seat is found that fits. */
+  seatNumber: string | null;
   /** As long as the real flight takes, instead of `plan`. */
   realTime: boolean;
   plan: Plan;
@@ -24,6 +27,7 @@ export const EMPTY: Draft = {
   aircraft: '787-9',
   cabin: 'economy',
   seat: 'window',
+  seatNumber: null,
   realTime: false,
   plan: { kind: 'countdown', secs: 50 * 60 },
   task: '',
@@ -68,7 +72,16 @@ export function edit(draft: Draft, change: Partial<Draft>): Draft {
     next.aircraft = suitable(airline, km ?? 0);
   if (!entryOf(next)?.cabins.includes(next.cabin))
     next.cabin = entryOf(next)?.cabins.at(-1) ?? 'economy';
+  // A seat number belongs to one aircraft, one class and one kind of seat.
+  const same = (['airline', 'aircraft', 'cabin', 'seat'] as const).every((key) => next[key] === draft[key]);
+  if (!same && !('seatNumber' in change)) next.seatNumber = null;
   return next;
+}
+
+/** The seat on the ticket. */
+export function seatOf({ airline, aircraft, cabin, seat, seatNumber }: Draft): Seat | undefined {
+  const layout = layoutOf(airline, aircraft);
+  return layout && (seatById(layout, seatNumber) ?? seatFor(layout, cabin, seat));
 }
 
 export const planOf = (draft: Draft): Plan => {
@@ -78,8 +91,9 @@ export const planOf = (draft: Draft): Plan => {
     : draft.plan;
 };
 
-export function flightOf(draft: Draft): Flight | undefined {
-  const { from, to, cabin, seat } = draft;
+export function flightOf(draft: Draft, sound = 'cabin'): Flight | undefined {
+  const { from, to, cabin } = draft;
+  const own = seatOf(draft);
   const aircraft = aircraftNamed(draft.aircraft);
   if (!from || !to || from.code === to.code || !aircraft) return undefined;
   const airline = airlineOf(draft.airline);
@@ -91,7 +105,9 @@ export function flightOf(draft: Draft): Flight | undefined {
     from,
     to,
     cabin,
-    seat,
+    seat: own?.kind ?? draft.seat,
+    seatNumber: own?.id ?? null,
+    sound,
   };
 }
 
@@ -104,6 +120,10 @@ const CABINS: Record<Cabin, string> = {
 
 export const cabinName = (airline: string, cabin: Cabin) =>
   airline === '6E' && cabin === 'premium' ? 'Stretch' : CABINS[cabin];
+
+/** "23A, window", or only the kind for older flights. */
+export const seatName = ({ seat, seatNumber }: Pick<Flight, 'seat' | 'seatNumber'>) =>
+  seatNumber ? `${seatNumber}, ${seat}` : `${SEATS[seat]} seat`;
 
 export const SEATS: Record<SeatWish, string> = {
   window: 'Window',

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Cabins for every airline and aircraft in the app, with seat maps, seat numbers and real seat counts per class
+- The view from every single seat, over the real landscape, with the wing where it belongs
+- Walking through the cabin, sitting down anywhere, and an observer seat in the cockpit
+- Cabin light for day, evening and night, window shades, and live sunlight with shadows
+- Sound library: 12 aircraft cabins and 10 kinds of weather and noise, all generated, with a mixer and own mixes
 - Aircraft library: 34 approximate models, made for AeroFlow in Blender, in airline colors without logos
 - Nine cameras in flight: follow, rear, front, side, wing, above, orbit, straight ahead and free
 - Live radar with real aircraft from adsb.lol, search, filters, details and trails, and a labeled demonstration

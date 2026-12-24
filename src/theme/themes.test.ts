@@ -27,6 +27,12 @@ const usual: Preferences = {
   notifications: true,
   keepInTray: true,
   online: false,
+  soundVolume: 60,
+  soundFade: 3,
+  soundMix: {},
+  soundMixes: [],
+  flightSound: 'cabin',
+  soundPauses: true,
 };
 
 /** Text on glass at its clearest, over pure white and pure black. */

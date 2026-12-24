@@ -410,6 +410,70 @@ const checks = {
     return app;
   },
 
+  async 'cabin: a seat from the map gets its own view, and goes on the ticket'(port) {
+    const app = await launch({ port });
+    await app.click('Cabins and seats');
+    await until('the cabin', () => app.run(`globalThis.aeroflowCabin?.state.shown === 'KL 787-9 0'`), 20_000);
+    const sit = (id) => app.run(`document.querySelector('[data-seat="${id}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+    const eye = async () => (await sleep(1500), app.run('aeroflowCabin.state.eye'));
+    await sit('1A');
+    const front = await eye();
+    await sit('30K');
+    const back = await eye();
+    assert.ok(front.x - back.x > 20, 'a front seat is far ahead of a rear one');
+    assert.ok(front.y > 1.5 && back.y < -1.5, 'A is on the left, K on the right');
+    // By keyboard as well.
+    await app.run(`document.querySelector('[data-seat="30K"]').focus()`);
+    await app.key('ArrowLeft');
+    assert.equal(await app.run(`document.querySelector('.seat-map [aria-selected=true]').dataset.seat`), '30J');
+    await app.click('Walk');
+    const before = await eye();
+    await app.run(`dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))`);
+    await sleep(2500);
+    await app.run(`dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }))`);
+    const after = await eye();
+    assert.ok(before.x - after.x > 1.5, 'walks along the aisle');
+    assert.ok(Math.abs(after.y - before.y) < 0.4, 'and not through the seats');
+    await app.click('Cockpit');
+    await until('the cockpit', () => app.run(`aeroflowCabin.state.shown === 'KL 787-9 -1'`), 20_000);
+    await app.click('Sit');
+    await until('the cabin again', () => app.run(`aeroflowCabin.state.shown === 'KL 787-9 0'`), 20_000);
+    await sit('27A');
+    await sleep(300);
+    await app.click('Take this seat');
+    await until('the ticket', async () => (await app.text()).includes('You sit in 27A'));
+    return app;
+  },
+
+  async 'sound: plays, mixes, fades, and is remembered'(port) {
+    const folder = newFolder();
+    const app = await launch({ folder, port });
+    const loud = () => app.run('aeroflowSound.measure()');
+    await app.click('Sound library');
+    assert.equal(await loud(), 0, 'silent until asked');
+    await app.click('Fade in and out').catch(() => {});
+    await app.click('Rain');
+    await until('rain', async () => (await loud()) > 0.004, 20_000);
+    await app.click('Deep focus');
+    await until('two other sounds', async () => /Brown noise[\s\S]*Boeing 777/.test(await app.run(`document.querySelector('.mix-lines').innerText`)));
+    await app.run(`(() => { const f = document.querySelector('.mix-save input');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, 'Thesis');
+      f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await app.click('Save');
+    await sleep(6000);
+    assert.ok((await loud()) > 0.004, 'still playing after the crossfade');
+    await app.click('Pause');
+    await until('silence', async () => (await loud()) < 0.0005, 12_000);
+    await sleep(600);
+    assert.deepEqual(app.errors, []);
+    await app.kill();
+    const again = await launch({ folder, port: port + 7 });
+    await again.click('Sound library');
+    assert.match(await again.text(), /Thesis/);
+    assert.match(await again.text(), /Brown noise/);
+    return again;
+  },
+
   async 'tray: closing during a flight keeps it going, otherwise it quits'(port) {
     const folder = await seeded(port, { task: 'Tray', secs: 1500, left: 12 });
     const app = await launch({ folder, port });

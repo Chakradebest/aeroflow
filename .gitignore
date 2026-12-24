@@ -10,3 +10,4 @@ src-tauri/gen/
 .earth-source/
 .airport-source/
 .smoke-*
+__pycache__/

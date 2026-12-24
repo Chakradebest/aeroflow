@@ -43,8 +43,6 @@ there, the barcode, and data from the first version.
 
 Waiting for later milestones, and not shown as if they worked:
 
-- Seat numbers and seat maps: Milestone 6. Until then you choose window, middle or aisle
-- Sound during the flight: Milestone 7
 - Saved and favorite routes: Milestone 8
 
 ## Milestone 3: the Earth up close
@@ -72,6 +70,23 @@ Checked automatically, in the real app:
 
 - [ ] What happens at the daily limit of adsb.lol, with the real service. Tested against a stand-in only
 
+## Milestones 6 and 7: cabins and sound
+
+Checked automatically:
+
+- [x] All 85 cabins have exactly the seats per class that the source gives, no two in the same place, and a way
+      to walk from the first door to the last
+- [x] In the real app: seats have their own view, the map works by keyboard, walking stops at seats and walls,
+      the chosen seat is on the ticket
+- [x] All 22 sounds are loud enough, never clip and close their loop; white, pink and brown noise have their
+      proper slope
+- [x] In the real app: sounds play, crossfade, fall silent on pause, and own mixes survive a restart
+
+Measured on an RTX 5080 laptop: about 115 frames per second in a window seat over the Alps.
+
+- [ ] Whether the sounds are pleasant for hours is for ears to judge. They were measured, not listened to
+- [ ] Seat maps against the airlines' own. Numbers and rows differ from real aircraft
+
 ## Known limits
 
 - Sharp photos cover the Netherlands, United States, Switzerland, Austria, Spain, France, the Czech
@@ -79,13 +94,11 @@ Checked automatically, in the real app:
 - In a short session the aircraft covers its route far faster than a real one, so the ground below can
   stay coarse. "Fly in real time" looks best.
 
-- Unconfirmed cabins, so Economy only: Delta 757-200, 767-300ER and A350-900, American 737 MAX 8,
-  TUI Airways 737 MAX 8, and all Corendon aircraft.
 - The fleets of Corendon and TUI are from August 2025, the newest that the source has.
 - No range was found for the A321-100 and 737-900.
 - Times on the boarding pass are in your own time zone.
 
-- Milestones 6 to 9 aren't built. Their screens say so.
+- Milestones 8 and 9 aren't built. Their screens say so.
 - Clouds are one typical day, not today's weather.
 - Home shows no favorite aircraft, saved routes or achievements, because those don't exist yet.
 - The 8K pictures take about 300 MB of graphics memory, by calculation. Low quality takes far less.

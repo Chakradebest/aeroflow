@@ -1,0 +1,66 @@
+/** Shapes that depend on where the aisles are: dividers, and the bodies of galleys and lavatories. */
+import { BufferAttribute, BufferGeometry } from 'three';
+import SHELLS from './shells.json';
+import { type Block, type ShellName, wallAt } from './layout';
+
+/**
+ * An upright block with rounded corners. On the outside it follows the wall. Seen from a height map: rings of
+ * points from the floor to `top`.
+ */
+export function blockShape(shell: ShellName, { x0, x1, y0, y1 }: Block, top: number): BufferGeometry {
+  const edge = wallAt(shell, 0.6);
+  const r = Math.min(0.035, (x1 - x0) / 2.2);
+  const heights = [0, 0.05, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4].filter((z) => z < top - 0.04).concat(top);
+  const corner = [0, 0.4, 0.8, 1.2, Math.PI / 2];
+  const points: number[] = [];
+  const baked: number[] = [];
+  const uv: number[] = [];
+  const faces: number[] = [];
+  const ring = (z: number) => {
+    const out = wallAt(shell, z) + 0.03;
+    const left = y1 > edge ? out : y1;
+    const right = y0 < -edge ? -out : y0;
+    const line: [number, number][] = [];
+    const add = (cx: number, cy: number, from: number) => {
+      for (const a of corner) line.push([cx + r * Math.cos(from + a), cy + r * Math.sin(from + a)]);
+    };
+    add(x1 - r, left - r, 0);
+    add(x0 + r, left - r, Math.PI / 2);
+    add(x0 + r, right + r, Math.PI);
+    add(x1 - r, right + r, Math.PI * 1.5);
+    return line;
+  };
+  // Brighter towards the lamps, darker by the floor: close to what was worked out for flat walls.
+  const light = (z: number) => [0.34 + 0.24 * (z / 2.2), 0.11 + 0.05 * Math.min(1, z), 0.3 + 0.2 * (z / 2.2)];
+  const count = corner.length * 4;
+  heights.forEach((z, row) => {
+    ring(z).forEach(([x, y], i) => {
+      points.push(x, z, -y);
+      const dim = z < 0.06 ? 0.6 : 1;
+      baked.push(...light(z).map((v) => v * dim));
+      uv.push(x + y, z);
+      if (row) {
+        const [a, b] = [(row - 1) * count + i, (row - 1) * count + ((i + 1) % count)];
+        faces.push(a, b, b + count, a, b + count, a + count);
+      }
+    });
+  });
+  const lid = points.length / 3;
+  for (const [x, y] of ring(top)) {
+    points.push(x, top, -y);
+    baked.push(...light(top));
+    uv.push(x, y);
+  }
+  for (let i = 1; i < count - 1; i++) faces.push(lid, lid + i, lid + i + 1);
+  const made = new BufferGeometry();
+  made.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
+  made.setAttribute('baked', new BufferAttribute(new Float32Array(baked), 3));
+  made.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  made.setIndex(faces);
+  made.computeVertexNormals();
+  return made;
+}
+
+/** Galleys and lavatories reach the ceiling, dividers end above the heads. */
+export const topOf = (kind: Block['kind'], shell: ShellName) =>
+  kind === 'divider' ? Math.min(1.62, SHELLS[shell].height - 0.3) : SHELLS[shell].height + 0.02;

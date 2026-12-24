@@ -1,5 +1,6 @@
 /** The aircraft itself in the landscape, and the cameras around it. */
 import { lengthOf, paintedModel } from '../aircraft/models';
+import type { Eye } from '../cabin/cabin';
 import type { Flight } from '../ipc';
 import {
   Axis,
@@ -12,13 +13,13 @@ import {
   Transforms,
 } from './cesium';
 
-export type Camera = 'outside' | 'follow' | 'rear' | 'front' | 'side' | 'wing' | 'above' | 'orbit' | 'free';
+export type Camera = 'inside' | 'outside' | 'follow' | 'rear' | 'front' | 'side' | 'wing' | 'above' | 'orbit' | 'free';
 
 /**
  * Where a camera stands and what it looks at, in lengths of the aircraft: forward, left, up.
  * `outside` looks out of the aircraft, and `free` is moved by the user.
  */
-const PLACES: Record<Exclude<Camera, 'outside' | 'free'>, { at: Triple; to: Triple }> = {
+const PLACES: Record<Exclude<Camera, 'inside' | 'outside' | 'free'>, { at: Triple; to: Triple }> = {
   follow: { at: [-1.4, 0.3, 0.26], to: [0.3, 0, 0] },
   rear: { at: [-1.35, 0, 0.13], to: [0.5, 0, 0.02] },
   front: { at: [1.05, 0.42, 0.1], to: [0, 0, 0] },
@@ -47,6 +48,8 @@ export const ease = (from: number, to: number, seconds: number, speed: number) =
 
 export class Craft {
   private model: Model | undefined;
+  /** The same without its hull, for the view from inside. */
+  private open: Model | undefined;
   private gone = false;
   private readonly length: number;
   private at: Triple | undefined;
@@ -61,14 +64,16 @@ export class Craft {
     problem: (text: string) => void,
   ) {
     this.length = lengthOf(flight.aircraft);
-    void this.load(flight).catch((error) => {
+    const fail = (error: unknown) => {
       console.error(error);
       problem("The aircraft couldn't be shown.");
-    });
+    };
+    this.load(flight, false).then((model) => (this.model = model), fail);
+    this.load(flight, true).then((model) => (this.open = model), fail);
   }
 
-  private async load({ aircraft, airline }: Flight) {
-    const address = URL.createObjectURL(new Blob([await paintedModel(aircraft, airline)]));
+  private async load({ aircraft, airline }: Flight, open: boolean): Promise<Model | undefined> {
+    const address = URL.createObjectURL(new Blob([await paintedModel(aircraft, airline, open)]));
     const model = await Model.fromGltfAsync({
       url: address,
       upAxis: Axis.Y,
@@ -76,10 +81,14 @@ export class Craft {
       incrementallyLoadTextures: false,
     });
     model.readyEvent.addEventListener(() => URL.revokeObjectURL(address));
-    if (this.gone) return model.destroy();
+    if (this.gone) {
+      model.destroy();
+      return undefined;
+    }
+    model.show = false;
     // The landscape is lit by photographs. The aircraft needs more light to match them.
     model.lightColor = new Cartesian3(3.6, 3.45, 3.2);
-    this.model = this.scene.primitives.add(model) as Model;
+    return this.scene.primitives.add(model) as Model;
   }
 
   turnBy(dx: number, dy: number) {
@@ -112,9 +121,13 @@ export class Craft {
     Matrix4.multiplyByMatrix3(local, turn, frame);
     if (model) {
       model.modelMatrix = frame;
-      model.show = camera !== 'outside';
+      model.show = camera !== 'outside' && camera !== 'inside';
     }
-    if (camera === 'outside' || camera === 'free') {
+    if (this.open) {
+      this.open.modelMatrix = frame;
+      this.open.show = camera === 'inside';
+    }
+    if (camera === 'outside' || camera === 'free' || camera === 'inside') {
       this.at = undefined;
       return;
     }
@@ -148,6 +161,16 @@ export class Craft {
     this.scene.camera.setView({ destination: eye, orientation: { direction, up } });
   }
 
+  /** Looks from a place inside, which moves with the aircraft. */
+  within({ at, to, up }: Pick<Eye, 'at' | 'to' | 'up'>) {
+    const turned = (v: Triple) =>
+      Matrix4.multiplyByPointAsVector(this.frame, new Cartesian3(...v), new Cartesian3());
+    this.scene.camera.setView({
+      destination: Matrix4.multiplyByPoint(this.frame, new Cartesian3(...at), new Cartesian3()),
+      orientation: { direction: turned(to), up: turned(up) },
+    });
+  }
+
   /** The camera keeps level while the aircraft banks. */
   private steady(pose: Pose, here: Point): Frame {
     const local = Transforms.eastNorthUpToFixedFrame(here);
@@ -176,7 +199,7 @@ export class Craft {
 
   destroy() {
     this.gone = true;
-    if (this.model) this.scene.primitives.remove(this.model);
+    for (const model of [this.model, this.open]) if (model) this.scene.primitives.remove(model);
   }
 }
 

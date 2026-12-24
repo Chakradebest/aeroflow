@@ -959,7 +959,8 @@ select.field optgroup {
 .in-flight[data-outside="true"] {
   justify-content: flex-end;
 }
-.world::after {
+.world::after,
+.cabin-screen .cabin-view::after {
   content: "";
   position: absolute;
   inset: 0 0 auto;
@@ -972,7 +973,7 @@ select.field optgroup {
 }
 
 /* Full screen: the picture, the time, and the credits that its makers ask for. */
-[data-immersed="true"] :is(.title-bar, .navigation, .explore-panel, .explore-place, .flight-card, .flight-bar, .today, .quick-start, .welcome, .world::after) {
+[data-immersed="true"] :is(.title-bar, .navigation, .explore-panel, .explore-place, .flight-card, .flight-bar, .today, .quick-start, .welcome, .world::after, .cabin-view::after) {
   display: none;
 }
 [data-immersed="true"] .in-flight .window {
@@ -1181,4 +1182,307 @@ select.field optgroup {
 }
 [data-immersed="true"] :is(.radar-details, .library-list, .library-facts) {
   display: none;
+}
+
+/* Cabins */
+.cabin-screen {
+  height: 100%;
+}
+.cabin-view {
+  position: absolute;
+  inset: 0;
+}
+.cabin-screen > .cabin-view {
+  position: fixed;
+  z-index: -1;
+  background: #0a0f18;
+}
+.cabin-view canvas {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.cabin-view canvas:active {
+  cursor: grabbing;
+}
+.cabin-loading {
+  position: absolute;
+  inset: auto 0 50%;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 0 6px #000;
+}
+.cabin-panel {
+  width: 25rem;
+  height: 100%;
+  padding: 1.125rem 1.25rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.cabin-panel h1 {
+  font-size: 1.25rem;
+}
+.cabin-panel .scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -0.75rem;
+  padding: 0 0.75rem 1.25rem;
+}
+.cabin-choice {
+  display: flex;
+  gap: 0.5rem;
+}
+.cabin-choice > .field {
+  flex: 1;
+  min-width: 0;
+}
+.cabin-choice .segmented span {
+  padding: 0 0.625rem;
+}
+.seat-map {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  user-select: none;
+}
+.seat-map .hull {
+  fill: var(--fill);
+  stroke: var(--line);
+}
+.seat-map .exit rect {
+  fill: var(--accent);
+}
+.seat-map text {
+  font: 500 12px var(--font-text);
+  text-anchor: middle;
+  fill: var(--quiet);
+  pointer-events: none;
+}
+.seat-map .row-number {
+  font: 400 11px var(--font-figures);
+}
+.seat-map .section {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text);
+}
+.seat-map .block rect {
+  fill: var(--fill-strong);
+}
+.seat-map .seat {
+  cursor: pointer;
+  outline: none;
+}
+.seat-map .seat rect {
+  fill: var(--fill-strong);
+  stroke: var(--quiet);
+  stroke-width: 1;
+}
+.seat-map .seat text {
+  fill: var(--text);
+}
+.seat-map .seat:hover rect,
+.seat-map .seat:focus-visible rect {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.seat-map .seat[data-far="true"] {
+  opacity: 0.35;
+}
+.seat-map .seat[aria-disabled="true"] {
+  opacity: 0.25;
+  cursor: default;
+}
+.seat-map .seat[aria-selected="true"] {
+  opacity: 1;
+}
+.seat-map .seat[aria-selected="true"] rect {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.seat-map .seat[aria-selected="true"] text {
+  fill: var(--on-accent);
+  font-weight: 700;
+}
+.cabin-bar {
+  --radius-pane: 999px;
+  position: fixed;
+  left: calc(var(--rail) + var(--gap) * 3 + 25rem);
+  bottom: var(--gap);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem;
+}
+.cabin-bar .button[aria-pressed="true"] {
+  background: var(--fill-strong);
+}
+.comfort-shades {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 0.625rem;
+  white-space: nowrap;
+}
+.cabin-facts {
+  position: fixed;
+  right: var(--gap);
+  top: calc(var(--title-bar) + 0.5rem);
+  width: 17rem;
+  padding: 1rem 1.25rem 1.125rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.cabin-comfort {
+  position: fixed;
+  right: var(--gap);
+  top: calc(var(--title-bar) + 0.5rem);
+  padding: 0.75rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+}
+.cabin-comfort .comfort-shades {
+  width: 100%;
+  justify-content: space-between;
+}
+.cabin-comfort > :is(.link, .hint) {
+  padding: 0 0.625rem;
+}
+[data-immersed="true"] :is(.cabin-panel, .cabin-bar, .cabin-facts, .cabin-comfort) {
+  display: none;
+}
+@media (max-width: 78rem) {
+  .cabin-panel {
+    width: 21rem;
+  }
+  .cabin-bar {
+    left: calc(var(--rail) + var(--gap) * 3 + 21rem);
+  }
+  .cabin-bar .comfort-shades {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+/* Sound library */
+.sound-screen {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(20rem, 28rem) minmax(22rem, 32rem);
+  gap: var(--gap);
+}
+.sound-list,
+.sound-mix {
+  min-height: 0;
+  height: 100%;
+  padding: 1.25rem 0 0;
+  display: flex;
+  flex-direction: column;
+}
+.sound-list h1 {
+  padding: 0 1.375rem 0.75rem;
+  font-size: 1.25rem;
+}
+.sound-screen .scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 1.375rem 1.25rem;
+}
+.sound-group h2,
+.sound-mix h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+.sound-screen ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sound-group li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.sound-group li[data-on="true"] > div {
+  font-weight: 600;
+}
+.sound-group li .hint {
+  font-weight: 400;
+}
+.sound-mix header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 1.375rem 1rem;
+}
+.sound-mix header h2 {
+  font-size: 1.125rem;
+}
+.mix-lines li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+.mix-save {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.mix-save .field {
+  flex: 1;
+}
+.mix-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.375rem 0 1rem;
+}
+.mix-chips .button {
+  background: var(--fill);
+}
+.mix-chip {
+  display: inline-flex;
+  align-items: center;
+}
+.sound-pop {
+  position: absolute;
+  bottom: calc(100% + 0.625rem);
+  right: 0;
+  width: 19rem;
+  padding: 1rem 1.125rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.sound-button {
+  position: relative;
+}
+@media (max-width: 58rem) {
+  .sound-screen {
+    grid-template-columns: 1fr;
+    grid-auto-rows: minmax(24rem, 1fr);
+    overflow-y: auto;
+  }
+}
+/* In the cabin there is a real window to look through, so the timer moves into the corner. */
+.in-flight[data-inside="true"] .window {
+  position: fixed;
+  left: calc(var(--rail) + var(--gap) * 2);
+  bottom: calc(var(--gap) + 4.75rem);
+  height: 13rem;
+}
+.in-flight[data-inside="true"] .window-clock {
+  font-size: 1.875rem;
+}
+.sound-button {
+  position: relative;
 }

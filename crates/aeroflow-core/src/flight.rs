@@ -43,6 +43,12 @@ pub struct Flight {
     pub to: Place,
     pub cabin: Cabin,
     pub seat: SeatWish,
+    /// Like "23A". Flights from before there were seat maps have none.
+    #[serde(default)]
+    pub seat_number: Option<String>,
+    /// What it sounded like: "cabin", "silent", or the name of a mix.
+    #[serde(default)]
+    pub sound: Option<String>,
 }
 
 const EARTH_KM: f64 = 6371.0088;
@@ -72,7 +78,11 @@ impl Flight {
             && is_short(&self.number, 8)
             && is_short(&self.airline, 3)
             && is_short(&self.airline_name, 40)
-            && is_short(&self.aircraft, 40);
+            && is_short(&self.aircraft, 40)
+            && self.seat_number.as_ref().is_none_or(|seat| {
+                is_short(seat, 4) && seat.bytes().all(|b| b.is_ascii_alphanumeric())
+            })
+            && self.sound.as_ref().is_none_or(|sound| is_short(sound, 40));
         if fine {
             Ok(())
         } else {
@@ -114,6 +124,8 @@ pub(crate) mod tests {
             to: place("JFK", 40.6394, -73.7793),
             cabin: Cabin::Economy,
             seat: SeatWish::Window,
+            seat_number: Some("23A".into()),
+            sound: Some("cabin".into()),
         }
     }
 
@@ -147,5 +159,19 @@ pub(crate) mod tests {
             ..flight()
         };
         assert!(code.check().is_err());
+        let seat = Flight {
+            seat_number: Some("<i>".into()),
+            ..flight()
+        };
+        assert!(seat.check().is_err());
+    }
+
+    #[test]
+    fn flights_from_before_seat_numbers_still_open() {
+        let mut old = serde_json::to_value(flight()).unwrap();
+        old.as_object_mut().unwrap().remove("seatNumber");
+        let read: Flight = serde_json::from_value(old).unwrap();
+        assert_eq!(read.seat_number, None);
+        assert!(read.check().is_ok());
     }
 }

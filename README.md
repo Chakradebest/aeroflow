@@ -9,7 +9,7 @@ off, and work while the real Earth passes your window.
 
 | | |
 |---|---|
-| ![A Boeing 787-9 above the Alps](docs/images/outside.webp) | ![The observer seat in the cockpit](docs/images/cockpit.webp) |
+| ![A Boeing 787-9 above the Alps](docs/images/outside.webp) | ![The captain's seat of an Airbus A350](docs/images/cockpit.webp) |
 | ![First Class suites on the upper deck of an A380](docs/images/first-class.webp) | ![Real aircraft over Europe on the live radar](docs/images/radar.webp) |
 
 ## What it does
@@ -22,8 +22,10 @@ between your own session length and the time the real flight takes.
 
 **The outside.** Real terrain, 3D buildings and aerial photos below you, seen by nine cameras.
 
+**The aircraft.** 34 types in the colors of 13 airlines, checked against the makers' own drawings.
+
 **The inside.** 97 cabins with seat maps. Every seat has its own view, with the wing where it belongs. Walk
-through the cabin, or sit behind the pilots.
+through the cabin, or take the captain's seat in one of 14 real flight decks.
 
 **Sound.** 12 aircraft cabins and 10 kinds of weather and noise, with a mixer and your own mixes.
 
@@ -31,8 +33,10 @@ through the cabin, or sit behind the pilots.
 
 **Your FlightLog.** Search, calendar, statistics, export, and optional achievements.
 
-Aircraft and cabins are approximate models made for AeroFlow, and every sound is generated: there are no
-airline logos and no recordings that claim to be a certain aircraft. [ASSETS.md](ASSETS.md) has the details.
+The aircraft and flight decks are made from open models of the [FlightGear](https://www.flightgear.org) community,
+whose [authors and license](public/licenses/AIRCRAFT.md) come with them. Seats and walls of the cabins are
+approximate, and every sound is generated: there are no airline logos and no recordings that claim to be a certain
+aircraft. [ASSETS.md](ASSETS.md) says what is exact and what isn't.
 
 ## Privacy
 
@@ -84,6 +88,7 @@ and what wasn't, is in [docs/PROGRESS.md](docs/PROGRESS.md).
 ## License
 
 The code is [MIT](LICENSE): short, well known, and compatible with everything AeroFlow builds on. Assets and
-map services keep their own licenses. One of them, the satellite imagery by EOX, does **not** allow commercial
+map services keep their own licenses. The aircraft and flight decks are under the
+[GNU General Public License](public/licenses/AIRCRAFT.md). One of them, the satellite imagery by EOX, does **not** allow commercial
 use. AeroFlow is not affiliated with any airline or aircraft manufacturer, its flights are not real bookings,
 and its radar is not for navigation or safety.

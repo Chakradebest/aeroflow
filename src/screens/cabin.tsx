@@ -2,8 +2,10 @@ import { Armchair, Check, Footprints, Gauge } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Place } from '../cabin/cabin';
 import { CabinCanvas } from '../cabin/cabin-canvas';
+import { deckNote } from '../cabin/deck';
 import { layoutOf, type Seat, seatById, seatFor } from '../cabin/layout';
 import { type Mood, MOODS } from '../cabin/look';
+import { planOf } from '../cabin/plans';
 import { SeatMap } from '../cabin/seat-map';
 import { Segmented, Switch } from '../components/controls';
 import { aircraftNamed, fullName } from '../data/aircraft';
@@ -56,6 +58,7 @@ export function CabinScreen() {
     flying?.flight.aircraft.replace(/^(Airbus|Boeing) /, '') ?? draft.aircraft,
   );
   const layout = useMemo(() => layoutOf(airline, aircraft), [airline, aircraft]);
+  const pitched = planOf(airline, aircraft)?.parts.some(({ pitch }) => pitch);
   const [seat, setSeat] = useState<Seat | undefined>(
     () =>
       layout &&
@@ -164,8 +167,9 @@ export function CabinScreen() {
         <div className="scroll">
           {deck && <SeatMap deck={deck} airline={airline} chosen={seat} wish={wish} onChoose={choose} />}
           <p className="hint">
-            Seats per class are from Wikipedia ({airlineOf(airline).asOf}), one of the airline's configurations. Row
-            numbers, spacing, galleys and doors are approximate.
+            One of the airline's real configurations, as of {airlineOf(airline).asOf}. Doors are where the aircraft
+            has them. {pitched ? 'Distances between rows are the airline\'s own. ' : 'The airline\'s distances between rows weren\'t found, so usual ones are used. '}
+            Row numbers, galleys and the look of seats are approximate.
             {layout?.middleFree && ' In Business Class the middle seat stays free.'}
             {layout?.varies && ' The size of Business Class changes per flight.'}
           </p>
@@ -190,9 +194,10 @@ export function CabinScreen() {
       <Glass className="cabin-facts">
         {way === 'cockpit' ? (
           <>
-            <h2>Observer seat</h2>
+            <h2>Captain's seat</h2>
             <p className="hint">
-              An approximate flight deck, not one exact type. The instruments follow the flight, and can't be operated.
+              {deckNote(aircraft)} The screens follow your flight. Engine values are simulated, and nothing can be
+              operated.
             </p>
           </>
         ) : way === 'walk' ? (

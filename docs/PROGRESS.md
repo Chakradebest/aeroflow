@@ -64,6 +64,13 @@ Checked automatically, in the real app:
       "Not reported", and keeps old positions when the service fails
 - [x] The library shows every model, and the cameras in flight switch without errors
 - [x] Real traffic over Europe was seen on 24 December 2026
+- [x] The outlines of 31 types were laid over Boeing's and Airbus' own drawings with `tools/aircraft/compare.py`.
+      Seen from above and from the side, half of each outline lies within 0 to 13 cm of the drawing, and nine
+      tenths within half a meter for nearly all. The rest is mostly wing against flap and what a drawing leaves out
+- [x] Noses, tails and colors of every type were looked at beside photographs of the real aircraft
+
+- [ ] The ATR 72-600: no drawing of the maker was found. Its length and span agree with the published ones
+- [ ] Differences between single aircraft of one airline, such as older liveries or other engines
 
 - [ ] What happens at the daily limit of adsb.lol, with the real service. Tested against a stand-in only
 
@@ -79,10 +86,15 @@ Checked automatically:
       proper slope
 - [x] In the real app: sounds play, crossfade, fall silent on pause, and own mixes survive a restart
 
-Measured on an RTX 5080 laptop: about 115 frames per second in a window seat over the Alps.
+Measured on an RTX 5080 laptop: 120 frames per second in a window seat, in the cockpit and outside, over the Alps.
 
 - [ ] Whether the sounds are pleasant for hours is for ears to judge. They were measured, not listened to
-- [ ] Seat maps against the airlines' own. Numbers and rows differ from real aircraft
+- [x] Seats per class agree with the airlines' own pages where those could be read. Rows are as far apart as the
+      airline says for 58 of the 97 cabins, and a usual distance is taken for the rest, and fit between the real doors nearly everywhere without squeezing
+- [x] 14 flight decks, one per family, were looked at from the captain's seat
+
+- [ ] Row numbers, galleys, and the shapes of seats. The airlines' seat maps are pictures under copyright
+- [ ] The flight deck of the ATR 72-600. The one shown is that of the 72-500, and the app says so
 
 ## Milestone 8: productivity
 

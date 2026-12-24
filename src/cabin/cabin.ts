@@ -33,6 +33,7 @@ import {
 import { loader } from '../aircraft/hangar';
 import { lengthOf } from '../aircraft/models';
 import type { Preferences } from '../ipc';
+import { deckOf, eyesIn, flightDeck } from './deck';
 import { cockpitDisplays, type Display, type Facts, seatScreen } from './displays';
 import { type Deck, eyeOf, type Layout, layoutOf, type Seat, type ShellName, step } from './layout';
 import { colorsOf, type Mood, MOODS } from './look';
@@ -52,6 +53,8 @@ export interface Eye {
   up: [number, number, number];
   /** Upright, in degrees. */
   fov: number;
+  /** From the cockpit nothing of the aircraft itself is to be seen but the deck. */
+  cockpit: boolean;
 }
 
 type Shape = { geometry: BufferGeometry; name: string }[];
@@ -149,6 +152,7 @@ export class CabinView {
   private place: Place | undefined;
   private shown = '';
   private half = 30;
+  private eyes = { behind: 3.5, above: 0.7 };
   private look = { yaw: 0, pitch: 0 };
   private goal = { yaw: 0, pitch: 0, fov: 62 };
   private body = { x: 0, y: 0, z: 1.2 };
@@ -167,6 +171,8 @@ export class CabinView {
   private gone = false;
   private reflected = false;
   private reflection: WebGLRenderTarget | undefined;
+  /** Lets go of the pictures of a flight deck. */
+  private leave: (() => void) | undefined;
   /** The World draws first and asks for the eye. Then this follows in the same frame. */
   private led = false;
   private shadowAt = new Vector3(1e9, 0, 0);
@@ -250,9 +256,9 @@ export class CabinView {
     const layout = layoutOf(airline, aircraft);
     if (!layout) throw new Error(`There is no cabin for ${aircraft}`);
     const deckIndex = place.kind === 'seat' ? place.seat.deck : place.kind === 'walk' ? place.deck : -1;
-    const key = `${airline} ${aircraft} ${deckIndex}`;
+    const key = place.kind === 'cockpit' ? `cockpit ${deckOf(aircraft)}` : `${airline} ${aircraft} ${deckIndex}`;
     if (key !== this.shown) {
-      const room = place.kind === 'cockpit' ? await this.cockpit(airline, aircraft) : await this.cabin(airline, layout, deckIndex);
+      const room = place.kind === 'cockpit' ? await this.cockpit(aircraft) : await this.cabin(airline, layout, deckIndex);
       if (this.gone || turn !== this.wanted) return;
       if (this.room) this.scene.remove(this.room);
       this.clear();
@@ -265,6 +271,7 @@ export class CabinView {
     }
     this.layout = layout;
     this.half = lengthOf(aircraft) / 2;
+    this.eyes = eyesIn(aircraft);
     const jump = !this.place || this.place.kind !== 'seat' || place.kind !== 'seat' || this.place.seat.deck !== place.seat.deck;
     this.settle(place, jump);
   }
@@ -293,8 +300,8 @@ export class CabinView {
       this.goal = { yaw: Math.PI, pitch: -0.08, fov: 68 };
     } else {
       this.deck = undefined;
-      this.target = { x: -0.35, y: 0, z: 1.32 };
-      this.goal = { yaw: 0, pitch: -0.1, fov: 66 };
+      this.target = { x: 0, y: 0, z: 0 };
+      this.goal = { yaw: -0.2, pitch: -0.2, fov: 72 };
     }
     if (jump || this.motion === 0) {
       this.body = { ...this.target };
@@ -439,21 +446,15 @@ export class CabinView {
     else put('lavatory', 0, 1);
   }
 
-  private async cockpit(airline: string, aircraft: string) {
-    const yoke = /Boeing|^7/.test(aircraft);
-    const found = await parts(yoke ? 'cockpit-yoke' : 'cockpit-sidestick');
+  private async cockpit(aircraft: string) {
     const displays = cockpitDisplays();
     const screens = Object.fromEntries(Object.entries(displays).map(([name, { texture }]) => [name, texture]));
-    const colors = { ...colorsOf(airline), seat: '#39404a', head: '#c9bda8', floor: '#2c3036' };
-    const materials = materialsFor(colors, this.light, screens);
-    for (const [name, color] of [['trim', yoke ? '#6d665b' : '#5e7285'], ['hard', yoke ? '#857d70' : '#77899a'], ['wall', '#a9adb0'], ['roof', yoke ? '#97907f' : '#8c9aa8'], ['bin', '#b9bcbe']] as const)
-      materials(name).color.set(color);
-    const group = new Group();
-    for (const shape of found.values()) group.add(this.copies(shape, [{ matrix: new Matrix4(), day: 1 }], materials));
+    const { group, materials, dispose } = await flightDeck(aircraft, this.light, screens);
     const ready = () => {
       this.materials = materials;
       this.accent = new Color('#ffd9a0');
       this.displays = displays;
+      this.leave = dispose;
     };
     return { group, ready };
   }
@@ -494,7 +495,7 @@ export class CabinView {
     const speed = (this.camera.fov / 62) * 0.0034;
     this.goal.yaw += dx * speed;
     this.goal.pitch = Math.max(-1.35, Math.min(1.3, this.goal.pitch + dy * speed));
-    if (this.place?.kind === 'cockpit') this.goal.yaw = Math.max(-2.6, Math.min(2.6, this.goal.yaw));
+    if (this.place?.kind === 'cockpit') this.goal.yaw = Math.max(-2.2, Math.min(2.2, this.goal.yaw));
   }
 
   zoomBy(share: number) {
@@ -530,9 +531,9 @@ export class CabinView {
       this.target.z = 1.62 + Math.sin(this.bob) * 0.012 * this.motion;
     } else if (place) {
       // Leaning over, as far as a neck and a belt allow.
-      const home = place.kind === 'seat' ? eyeOf(place.seat) : { x: -0.35, y: 0, z: 1.32 };
+      const home = place.kind === 'seat' ? eyeOf(place.seat) : { x: 0, y: 0, z: 0 };
       const [c, s] = [Math.cos(this.look.yaw), Math.sin(this.look.yaw)];
-      const far = place.kind === 'cockpit' ? 0.4 : 0.2;
+      const far = place.kind === 'cockpit' ? 0.14 : 0.2;
       this.target.x = home.x + (ahead * c + side * s) * far;
       this.target.y = home.y + (ahead * s - side * c) * far;
     }
@@ -574,10 +575,11 @@ export class CabinView {
     const cockpit = this.place.kind === 'cockpit';
     const floor = this.deck?.floor ?? 0;
     return {
-      at: cockpit ? [this.half - 4.4 + x, -z, 0.55 + y] : [x, -z, y + floor],
+      at: cockpit ? [this.half - this.eyes.behind + x, 0.53 - z, this.eyes.above + y] : [x, -z, y + floor],
       to: [f.x, -f.z, f.y],
       up: [up.x, -up.z, up.y],
       fov: this.camera.fov,
+      cockpit,
     };
   };
 
@@ -721,6 +723,8 @@ export class CabinView {
       (part.material as MeshStandardMaterial).dispose();
     });
     for (const [name, display] of Object.entries(this.displays)) if (name !== 'screen') display.texture.dispose();
+    this.leave?.();
+    this.leave = undefined;
     this.reflection?.dispose();
     this.reflection = undefined;
     this.scene.environment = null;

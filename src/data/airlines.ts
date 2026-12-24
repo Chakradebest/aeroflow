@@ -97,7 +97,7 @@ export const AIRLINES: Airline[] = [
       A319-100 FY
       A320-200 FY
       A321-200 FY
-      A321neo JWY
+      A321neo FY
       A330-200 JWY
       A330-300 JWY
       A330-900 JWY

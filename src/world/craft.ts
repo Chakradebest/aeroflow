@@ -79,6 +79,8 @@ export class Craft {
       upAxis: Axis.Y,
       forwardAxis: Axis.X,
       incrementallyLoadTextures: false,
+      // Light from the sky and the ground. As it comes it is too dim and too blue for the side in the shade.
+      environmentMapOptions: { brightness: 2.4, saturation: 0.55, atmosphereScatteringIntensity: 3, groundAlbedo: 0.4 },
     });
     model.readyEvent.addEventListener(() => URL.revokeObjectURL(address));
     if (this.gone) {
@@ -162,7 +164,8 @@ export class Craft {
   }
 
   /** Looks from a place inside, which moves with the aircraft. */
-  within({ at, to, up }: Pick<Eye, 'at' | 'to' | 'up'>) {
+  within({ at, to, up, cockpit }: Pick<Eye, 'at' | 'to' | 'up' | 'cockpit'>) {
+    if (this.open && cockpit) this.open.show = false;
     const turned = (v: Triple) =>
       Matrix4.multiplyByPointAsVector(this.frame, new Cartesian3(...v), new Cartesian3());
     this.scene.camera.setView({

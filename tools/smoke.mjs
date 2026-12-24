@@ -412,7 +412,7 @@ const checks = {
     await until('the list', () => first.run(`document.querySelectorAll('.library-list label').length >= 34`));
     await first.click('Airbus A380-800');
     await until('its facts', async () => (await first.text()).includes('Range 14,800 km'));
-    assert.match(await first.text(), /approximate model/i);
+    assert.match(await first.text(), /checked against the maker's drawings/i);
     await sleep(1500);
     await first.shot('library');
     assert.deepEqual(first.errors, []);
@@ -459,7 +459,7 @@ const checks = {
     assert.ok(before.x - after.x > 1.5, 'walks along the aisle');
     assert.ok(Math.abs(after.y - before.y) < 0.4, 'and not through the seats');
     await app.click('Cockpit');
-    await until('the cockpit', () => app.run(`aeroflowCabin.state.shown === 'KL 787-9 -1'`), 20_000);
+    await until('the cockpit', () => app.run(`aeroflowCabin.state.shown === 'cockpit 787'`), 20_000);
     await app.click('Sit');
     await until('the cabin again', () => app.run(`aeroflowCabin.state.shown === 'KL 787-9 0'`), 20_000);
     await sit('27A');
@@ -501,8 +501,13 @@ const checks = {
   async 'departures: leave by themselves, or count as missed'(port) {
     const folder = newFolder();
     const first = await launch({ folder, port });
-    await first.click('Start later');
-    await until('the dialog', () => first.run(`document.querySelector('dialog[open]') !== null`));
+    // On a busy computer the first click can come before the screen listens.
+    await until('the dialog', async () => {
+      if (await first.run(`document.querySelector('dialog[open]') !== null`)) return true;
+      await first.click('Start later');
+      await sleep(600);
+      return false;
+    });
     await first.click('Plan it');
     await until('the plan', async () => (await first.run(`document.querySelectorAll('.departures li').length`)) === 1);
     await first.run(`document.querySelector('.departures button').click()`);

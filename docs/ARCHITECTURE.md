@@ -13,6 +13,8 @@ src                    The interface: React and TypeScript.
   earth/               The 3D Earth. Knows nothing about sessions or React.
   world/               The Earth up close, the aircraft in it, and the cameras.
   aircraft/            Models, airline colors, and the hangar of the library.
+                       Made by tools/aircraft from open models: see its scripts, in this order: fetch, fit,
+                       build, paint, icons; and fetch_cockpits, cockpit, deck_pictures.
   cabin/               Seat plans, layouts, and the view from inside.
   radar/               Live flights: one file per source, and what is done with them.
   sound/               The synthesizer and the mixer.

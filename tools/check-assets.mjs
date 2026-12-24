@@ -63,21 +63,17 @@ function model(path, { most, faces, materials = [], nodes = [], light }) {
 }
 
 // Aircraft: nose along +X, in meters, as long and as wide as the real one.
-const frames = readFileSync('tools/blender/airframes.py', 'utf8');
-const known = new Map(
-  [...frames.matchAll(/^ {4}"([^"]+)": F\(l=([\d.]+), b=([\d.]+)/gm)].map(([, name, long, wide]) => [
-    name.toLowerCase().replaceAll(' ', '-'),
-    [Number(long), Number(wide)],
-  ]),
-);
+const known = new Map(Object.entries(JSON.parse(readFileSync('tools/aircraft/dimensions.json', 'utf8'))));
+const paints = JSON.parse(readFileSync('src/aircraft/paints.json', 'utf8'));
 for (const file of readdirSync('public/aircraft')) {
+  if (file === 'paint') continue;
   describe('aircraft', file);
   const name = file.replace(/\.\w+$/, '');
   const path = `public/aircraft/${file}`;
   const real = known.get(name);
-  if (!real) wrong(path, 'has no published dimensions in tools/blender/airframes.py');
+  if (!real) wrong(path, 'has no published dimensions in tools/aircraft/dimensions.json');
   if (!file.endsWith('.glb') || !real) continue;
-  const gltf = model(path, { most: 1.5, faces: 45_000, materials: ['top', 'side', 'belly', 'fin', 'wing', 'engine', 'glass'], light: true });
+  const gltf = model(path, { most: 1, faces: 90_000, materials: ['hull', 'parts'] });
   if (!gltf) continue;
   const [long, , wide] = size(gltf);
   for (const [what, is, should] of [['long', long, real[0]], ['wide', wide, real[1]]])
@@ -91,6 +87,16 @@ for (const name of known.keys())
       wrong(`public/aircraft/${name}.${end}`, 'is missing');
     }
   }
+// Two pictures for every airline that flies a type, and two in white.
+for (const file of readdirSync('public/aircraft/paint')) describe('aircraft/paint', file);
+for (const name of known.keys())
+  for (const airline of ['plain', ...(paints[name] ?? [])])
+    for (const part of ['hull', 'parts'])
+      try {
+        statSync(`public/aircraft/paint/${name}-${airline.toLowerCase()}-${part}.webp`);
+      } catch {
+        wrong(`${name} for ${airline}`, `has no picture of its ${part}`);
+      }
 
 // Cabins: the parts that src/cabin/cabin.ts puts together.
 const shells = JSON.parse(readFileSync('src/cabin/shells.json', 'utf8'));
@@ -99,7 +105,16 @@ for (const file of readdirSync('public/cabin')) {
   const path = `public/cabin/${file}`;
   const name = file.replace('.glb', '');
   const shell = shells[name];
-  if (name.startsWith('cockpit-')) model(path, { most: 3, faces: 250_000, materials: ['pfd', 'nav', 'engine', 'pane'], light: true });
+  if (file.startsWith('deck-')) {
+    if (file.endsWith('.webp')) continue;
+    model(path, { most: 4, faces: 520_000, materials: ['deck'] });
+    for (const end of ['', '-light'])
+      try {
+        statSync(`public/cabin/${name}${end}.webp`);
+      } catch {
+        wrong(path, `has no picture ${name}${end}.webp`);
+      }
+  }
   else if (name === 'seats')
     model(path, {
       most: 6, faces: 40_000, light: true,

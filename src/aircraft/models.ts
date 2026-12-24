@@ -1,7 +1,7 @@
 import { Cache } from '../world/tiles';
-import { liveryOf, paint } from './livery';
+import { paint, picturesOf } from './livery';
 
-/** Types that look the same from outside share a model. As in tools/blender/airframes.py. */
+/** Types that look the same from outside share a model. As in tools/aircraft/paint.py. */
 const SAME: Record<string, string> = {
   'A321-100': 'A321-200',
   A321XLR: 'A321neo',
@@ -18,14 +18,18 @@ export function modelOf(aircraft: string): string {
 /** From above, nose up, rendered from the model itself. */
 export const iconOf = (aircraft: string) => `/aircraft/${modelOf(aircraft)}.png`;
 
-const files = new Cache<ArrayBuffer>(4, async (name) => {
-  const answer = await fetch(`/aircraft/${name}.glb`);
-  if (!answer.ok) throw new Error(`There is no model of the ${name}`);
+const files = new Cache<ArrayBuffer>(12, async (path) => {
+  const answer = await fetch(path);
+  if (!answer.ok) throw new Error(`${path} is missing`);
   return answer.arrayBuffer();
 });
 
-export const paintedModel = async (aircraft: string, airline: string, open = false) =>
-  paint(await files.get(modelOf(aircraft)), liveryOf(airline), open);
+export async function paintedModel(aircraft: string, airline: string, open = false) {
+  const name = modelOf(aircraft);
+  const [hull, parts] = picturesOf(name, airline);
+  const [model, ...pictures] = await Promise.all([files.get(`/aircraft/${name}.glb`), files.get(hull), files.get(parts)]);
+  return paint(model, pictures, open);
+}
 
 /** Length in meters, for placing cameras. Published figures. */
 const LENGTHS: Record<string, number> = {

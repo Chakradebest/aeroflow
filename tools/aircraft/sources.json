@@ -1,0 +1,394 @@
+{
+ "projects": {
+  "a320": {
+   "repo": "legoboyvdlp/A320-family",
+   "commit": "4fc54363a4b84e8373cbaad5bf719b67dded8eee"
+  },
+  "a320old": {
+   "repo": "FGMEMBERS/A320-family",
+   "commit": "00038142d3443d7f4aec9410520df608e8ae7ba8"
+  },
+  "787": {
+   "repo": "IskenderWang/787-family",
+   "commit": "02626b5b659d89b9399943ee167bbb0b46f0c871"
+  },
+  "777": {
+   "repo": "franck-vmd/Boeing-777-Flightgear",
+   "commit": "cfa61378d1210a33e0520d4459d0baf1cf1511f5"
+  },
+  "max": {
+   "repo": "REXO-77/737-MAX",
+   "commit": "fc4316a01c1ec488789725bb54ed2f454f931ac6"
+  },
+  "ng": {
+   "repo": "FGMEMBERS/737-800",
+   "commit": "9126249dd0236479ad723f3e7c4c7139455c7d81"
+  },
+  "ngall": {
+   "repo": "FGMEMBERS/737NG",
+   "commit": "36e9efe73960fe02b7ec7d626713a4bae713ba23"
+  },
+  "717": {
+   "repo": "FGMEMBERS/717",
+   "commit": "5232761c52ca3673b055ecbdd0474c1bcb466e42"
+  },
+  "atr": {
+   "repo": "PaoloAmoroso/P-72",
+   "commit": "480d40829fc7a831ffa15e4b38448695ac59a551"
+  },
+  "a350": {
+   "repo": "FGMEMBERS/A350XWB",
+   "commit": "04da937ab1ba0b07dabfd71d91aa33eb38316b90"
+  },
+  "a220": {
+   "repo": "FGMEMBERS/CSeries",
+   "commit": "1b67de5144810691152226a24139a2234c3e2257"
+  },
+  "a380": {
+   "repo": "FGMEMBERS/A380-omega",
+   "commit": "0d1e6ad7e33853a9eb94e2f590cdb86411fb5c2b"
+  },
+  "a332": {
+   "repo": "FGMEMBERS/A330-200",
+   "commit": "59a22737e419783523554fe9123191a7eec721ce"
+  },
+  "a333": {
+   "repo": "FGMEMBERS/A330-300",
+   "commit": "7d9307698904c6e20af6a089f4292d07005d08a9"
+  },
+  "a343": {
+   "repo": "FGMEMBERS/A340-313X",
+   "commit": "516adc0039659a01dbd96763dca62d80af84a6f5"
+  },
+  "744": {
+   "repo": "FGMEMBERS/747-400",
+   "commit": "887ff4746c373e7167e664457200165fb6dfaa22"
+  },
+  "748": {
+   "repo": "FGMEMBERS/747-8i",
+   "commit": "6f010e51868bfebfda5d7bebcdd329fdb0167f3b"
+  },
+  "757": {
+   "repo": "FGMEMBERS/757-200",
+   "commit": "873a9a12ec1a2451ece37dff3bc1fbc888615042"
+  },
+  "767": {
+   "repo": "FGMEMBERS/767",
+   "commit": "a31798b2f666e04d11ad2d94e904a7426523cc64"
+  },
+  "7673": {
+   "repo": "FGMEMBERS/767-300",
+   "commit": "2afcefc662fa815fd3a369d23433dddd337e646c"
+  }
+ },
+ "types": {
+  "A220-100": {
+   "parts": [
+    {
+     "project": "a220",
+     "file": "Models/CS100.ac"
+    }
+   ]
+  },
+  "A220-300": {
+   "parts": [
+    {
+     "project": "a220",
+     "file": "Models/CS300.ac"
+    }
+   ]
+  },
+  "A318-100": {
+   "parts": [
+    {
+     "project": "a320old",
+     "file": "Models/a318.fuselage.ac"
+    }
+   ]
+  },
+  "A319-100": {
+   "parts": [
+    {
+     "project": "a320old",
+     "file": "Models/a319.fuselage.ac"
+    }
+   ]
+  },
+  "A321-200": {
+   "parts": [
+    {
+     "project": "a320old",
+     "file": "Models/a321.fuselage.ac"
+    }
+   ]
+  },
+  "A320-200": {
+   "parts": [
+    {
+     "project": "a320",
+     "file": "Models/Fuselage/res/A320-216.ac"
+    },
+    {
+     "project": "a320",
+     "file": "Models/Fuselage/res/CFM56.ac"
+    }
+   ]
+  },
+  "A320neo": {
+   "parts": [
+    {
+     "project": "a320",
+     "file": "Models/Fuselage/res/A320-216.ac"
+    },
+    {
+     "project": "a320",
+     "file": "Models/Fuselage/res/CFMLEAP1A.ac"
+    }
+   ]
+  },
+  "A330-200": {
+   "parts": [
+    {
+     "project": "a332",
+     "file": "Models/a330-200-main.ac"
+    },
+    {
+     "project": "a332",
+     "file": "Models/trent772b-60.ac"
+    }
+   ]
+  },
+  "A330-300": {
+   "parts": [
+    {
+     "project": "a333",
+     "file": "Models/a330-300-main.ac"
+    },
+    {
+     "project": "a333",
+     "file": "Models/trent772b-60.ac"
+    }
+   ]
+  },
+  "A340-300": {
+   "parts": [
+    {
+     "project": "a343",
+     "file": "Models/A340-313X.ac"
+    },
+    {
+     "project": "a343",
+     "file": "Models/Engines/a343.nacelle.ac"
+    }
+   ]
+  },
+  "A350-900": {
+   "parts": [
+    {
+     "project": "a350",
+     "file": "Models/A350XWB-900.ac"
+    }
+   ]
+  },
+  "A380-800": {
+   "parts": [
+    {
+     "project": "a380",
+     "file": "Models/a380.ac"
+    },
+    {
+     "project": "a380",
+     "file": "Models/trent900.ac"
+    }
+   ]
+  },
+  "717-200": {
+   "parts": [
+    {
+     "project": "717",
+     "file": "Models/717-200.ac"
+    }
+   ]
+  },
+  "737-700": {
+   "parts": [
+    {
+     "project": "ngall",
+     "file": "Models/737-700.ac"
+    }
+   ]
+  },
+  "737-800": {
+   "parts": [
+    {
+     "project": "ng",
+     "file": "Models/737-800.ac"
+    },
+    {
+     "project": "ng",
+     "file": "Models/winglet.ac"
+    },
+    {
+     "project": "ng",
+     "file": "Models/RWing.ac"
+    },
+    {
+     "project": "ng",
+     "file": "Models/LWing.ac"
+    }
+   ]
+  },
+  "737-900": {
+   "parts": [
+    {
+     "project": "ngall",
+     "file": "Models/737-900.ac"
+    }
+   ]
+  },
+  "737 MAX 8": {
+   "parts": [
+    {
+     "project": "max",
+     "file": "Models/737-8.ac"
+    }
+   ]
+  },
+  "737 MAX 9": {
+   "parts": [
+    {
+     "project": "max",
+     "file": "Models/737-9.ac"
+    }
+   ]
+  },
+  "747-400": {
+   "parts": [
+    {
+     "project": "744",
+     "file": "Models/747-400_fuselage.ac"
+    },
+    {
+     "project": "744",
+     "file": "Models/747-400_wings.ac"
+    },
+    {
+     "project": "744",
+     "file": "Models/GE_CF6-80C2B1F.ac"
+    }
+   ]
+  },
+  "747-8I": {
+   "parts": [
+    {
+     "project": "748",
+     "file": "Models/747-8i.ac"
+    }
+   ]
+  },
+  "757-200": {
+   "parts": [
+    {
+     "project": "757",
+     "file": "Models/757-200.ac"
+    },
+    {
+     "project": "757",
+     "file": "Models/757-200RB211engines.ac"
+    }
+   ]
+  },
+  "757-300": {
+   "parts": [
+    {
+     "project": "757",
+     "file": "Models/757-300.ac"
+    }
+   ]
+  },
+  "767-300ER": {
+   "parts": [
+    {
+     "project": "767",
+     "file": "Models/767-300W.ac"
+    }
+   ]
+  },
+  "767-400ER": {
+   "parts": [
+    {
+     "project": "767",
+     "file": "Models/767-400.ac"
+    }
+   ]
+  },
+  "777-200ER": {
+   "parts": [
+    {
+     "project": "777",
+     "file": "777-VMD/Models/Liveries-200ER/777-200.ac"
+    }
+   ]
+  },
+  "777-200LR": {
+   "parts": [
+    {
+     "project": "777",
+     "file": "777-VMD/Models/Liveries-200LR/777-200LR.ac"
+    }
+   ]
+  },
+  "777-300ER": {
+   "parts": [
+    {
+     "project": "777",
+     "file": "777-VMD/Models/Liveries-300ER/777-300.ac"
+    }
+   ]
+  },
+  "787-8": {
+   "parts": [
+    {
+     "project": "787",
+     "file": "Models/787-8.ac"
+    },
+    {
+     "project": "787",
+     "file": "Models/GEnx.ac"
+    }
+   ]
+  },
+  "787-9": {
+   "parts": [
+    {
+     "project": "787",
+     "file": "Models/787-9.ac"
+    },
+    {
+     "project": "787",
+     "file": "Models/GEnx.ac"
+    }
+   ]
+  },
+  "787-10": {
+   "parts": [
+    {
+     "project": "787",
+     "file": "Models/787-10.ac"
+    },
+    {
+     "project": "787",
+     "file": "Models/GEnx.ac"
+    }
+   ]
+  },
+  "ATR 72-600": {
+   "parts": [
+    {
+     "project": "atr",
+     "file": "Models/P-72.ac"
+    }
+   ]
+  }
+ }
+}

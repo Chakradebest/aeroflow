@@ -11,3 +11,4 @@ src-tauri/gen/
 .airport-source/
 .smoke-*
 __pycache__/
+.aircraft-source/

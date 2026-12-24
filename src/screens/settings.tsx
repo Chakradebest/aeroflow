@@ -275,7 +275,32 @@ function EarthSettings() {
         adapted.
       </p>
     </Group>
+    <Group title="Aircraft">
+      <p className="hint">
+        The aircraft and flight decks are made from models of the FlightGear community, by Josh Davidson, Jonathan
+        Redpath, Franck VMD, Gijs de Rooy, Ampere K. Hardraade, John Williams, Juuso Tapaninen, N. Muraleedharan,
+        Paolo Amoroso and many others. They are free under the GNU General Public License, version 2 (the 767: version
+        3), and so are these files.
+      </p>
+      <Document title="All authors, sources and changes" file="AIRCRAFT.md" />
+      <Document title="GNU General Public License, version 2" file="GPL-2.0.txt" />
+      <Document title="GNU General Public License, version 3" file="GPL-3.0.txt" />
+    </Group>
     </>
+  );
+}
+
+/** A text that comes with the app, read when it is opened. */
+function Document({ title, file }: { title: string; file: string }) {
+  const [text, setText] = useState('');
+  const read = async () => {
+    if (!text) setText(await (await fetch(`/licenses/${file}`)).text());
+  };
+  return (
+    <details className="document" onToggle={() => void read()}>
+      <summary>{title}</summary>
+      <pre tabIndex={0}>{text}</pre>
+    </details>
   );
 }
 

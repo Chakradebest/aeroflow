@@ -110,8 +110,8 @@ export function LibraryScreen() {
           Fly this aircraft
         </button>
         <p className="hint">
-          An approximate model, made for AeroFlow from published dimensions. The colors resemble the
-          airline's. Logos and names are left out, because they are trademarks.
+          The shape comes from open FlightGear models, checked against the maker's drawings. The colors follow
+          photographs. Names and emblems are left out, because they are trademarks. Credits are in Settings.
         </p>
       </Glass>
     </div>

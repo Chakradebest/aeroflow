@@ -9,12 +9,14 @@ The first public version.
 - FlightLog: search, filters, calendar, deleting, and export as a table or JSON
 - Departures that leave by themselves, once or on days of the week, and sessions from your own blocks
 - A small window that stays on top, saved routes and aircraft, and more graphics settings
-- Cabins for every airline and aircraft in the app, with seat maps, seat numbers and real seat counts per class
+- Cabins for every airline and aircraft in the app, with seat maps, real seat counts per class, doors where
+  the aircraft has them, and the distances between rows that the airlines publish
 - The view from every single seat, over the real landscape, with the wing where it belongs
-- Walking through the cabin, sitting down anywhere, and an observer seat in the cockpit
+- Walking through the cabin, sitting down anywhere, and the captain's seat in 14 real flight decks
 - Cabin light for day, evening and night, window shades, and live sunlight with shadows
 - Sound library: 12 aircraft cabins and 10 kinds of weather and noise, all generated, with a mixer and own mixes
-- Aircraft library: 34 approximate models, made for AeroFlow in Blender, in airline colors without logos
+- Aircraft library: 34 types from open FlightGear models, corrected by the makers' drawings, in the colors of 13
+  airlines after photographs, without logos
 - Nine cameras in flight: follow, rear, front, side, wing, above, orbit, straight ahead and free
 - Live radar with real aircraft from adsb.lol, search, filters, details and trails, and a labeled demonstration
 - Explore Earth, drawn by CesiumJS: terrain, 3D buildings with photo roofs, aerial photos, four map styles

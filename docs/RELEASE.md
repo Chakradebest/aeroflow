@@ -18,7 +18,8 @@ AeroFlow turns focus time into flights around the world.
 
 `SHA256SUMS.txt` lets you check that a download is complete and unchanged.
 
-Aircraft, cabins and cockpits are approximate models, and every sound is generated. Flights in AeroFlow are
+The aircraft and flight decks come from open FlightGear models under the GNU General Public License; their authors
+and sources are listed in Settings and in `public/licenses`. Cabins are approximate, and every sound is generated. Flights in AeroFlow are
 virtual. AeroFlow has no connection to any airline, and the radar is not for navigation or safety.
 
 What changed is in the [changelog](https://github.com/Chakradebest/aeroflow/blob/main/CHANGELOG.md).

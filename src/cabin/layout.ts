@@ -4,8 +4,9 @@
  * Everything is in meters from the middle of the aircraft: `x` forward, `y` to the left, and `z` up from
  * the floor of the deck. The aircraft model has the same origin, so a seat knows what is outside its window.
  */
-import { lengthOf, modelOf } from '../aircraft/models';
+import { modelOf } from '../aircraft/models';
 import type { Cabin, SeatWish } from '../ipc';
+import { type DeckPlan, hullOf } from './hulls';
 import { planOf } from './plans';
 import SHELLS from './shells.json';
 
@@ -70,31 +71,6 @@ export interface Layout {
   varies: boolean;
 }
 
-interface Hull {
-  shell: ShellName;
-  floor: number;
-  /** From the nose to the first door, and from the last seat to the tail. */
-  nose: number;
-  tail: number;
-  economy: number[];
-  upper?: { shell: ShellName; floor: number; nose: number; long: number; name: string };
-}
-
-const HULLS: [RegExp, Hull][] = [
-  [/^atr/, { shell: 'atr', floor: -0.85, nose: 4.4, tail: 4.2, economy: [2, 2] }],
-  [/^717/, { shell: '717', floor: -0.75, nose: 4.3, tail: 10.2, economy: [2, 3] }],
-  [/^a220/, { shell: 'a220', floor: -0.78, nose: 4.5, tail: 7, economy: [2, 3] }],
-  [/^a31|^a32/, { shell: 'a320', floor: -0.78, nose: 4.8, tail: 7.2, economy: [3, 3] }],
-  [/^737|^757/, { shell: '737', floor: -0.78, nose: 4.4, tail: 6.9, economy: [3, 3] }],
-  [/^767/, { shell: '767', floor: -0.85, nose: 5.6, tail: 9.6, economy: [2, 3, 2] }],
-  [/^a33|^a34/, { shell: 'a330', floor: -0.75, nose: 5.6, tail: 10.4, economy: [2, 4, 2] }],
-  [/^a35/, { shell: 'a350', floor: -0.75, nose: 5.9, tail: 10.6, economy: [3, 3, 3] }],
-  [/^787/, { shell: '787', floor: -0.75, nose: 5.9, tail: 9.6, economy: [3, 3, 3] }],
-  [/^777/, { shell: '777', floor: -0.8, nose: 6, tail: 10.6, economy: [3, 4, 3] }],
-  [/^747/, { shell: '747', floor: -0.95, nose: 3.4, tail: 12, economy: [3, 4, 3], upper: { shell: '747up', floor: 1.65, nose: 8.6, long: 15, name: 'Upper deck' } }],
-  [/^a380/, { shell: 'a380', floor: -1.7, nose: 6.4, tail: 13, economy: [3, 4, 3], upper: { shell: 'a380up', floor: 0.95, nose: 8.4, long: 45, name: 'Upper deck' } }],
-];
-
 /** Side by side, where the plan doesn't say otherwise. */
 function usual(cabin: Cabin, shell: ShellName, economy: number[]): number[] {
   if (cabin === 'economy') return shell === 'a380up' ? [2, 4, 2] : economy;
@@ -103,6 +79,7 @@ function usual(cabin: Cabin, shell: ShellName, economy: number[]): number[] {
   return [1, 2, 1];
 }
 
+/** From row to row, where the airline publishes nothing. */
 const PITCH = { economy: 0.79, recliner: 0.97, shellseat: 1.5, pod: 1.18, suite: 2.14 };
 /** From the middle of the cushion to the front and the back of the space that belongs to a seat. */
 const FRONT = { economy: 0.5, recliner: 0.62, shellseat: 0.95, pod: 0.62, suite: 1.08 };
@@ -159,6 +136,7 @@ interface Part {
   across: number[];
   model: SeatModel;
   middleFree: boolean;
+  pitch?: number | undefined;
 }
 
 const modelFor = (cabin: Cabin, across: number[], twin: boolean, airline: string): SeatModel => {
@@ -170,127 +148,171 @@ const modelFor = (cabin: Cabin, across: number[], twin: boolean, airline: string
   return across[0] === 1 ? 'pod' : 'shellseat';
 };
 
-/** In wide cabins, no more rows than this without a door. */
-const MOST_ROWS = 17;
+interface Rows {
+  part: number;
+  zone: number;
+  rows: number;
+  x: number;
+  pitch: number;
+  /** Behind a wall that divides two classes. */
+  divided: boolean;
+}
 
-function build(
-  index: number,
-  name: string,
-  shell: ShellName,
-  floor: number,
-  front: number,
-  back: number,
-  parts: Part[],
-  firstRow: number,
-): Deck {
+/**
+ * Fills the zones between the doors with rows, class after class. Nothing if they don't fit.
+ * `kitchen`: how deep the galleys and lavatories at the start of each zone are.
+ */
+function fillZones(zones: { x1: number; x0: number }[], parts: (Part & { perRow: number })[], twin: boolean, kitchen: number, ease: number, tight: number): Rows[] | undefined {
+  const out: Rows[] = [];
+  let zone = 0;
+  const begins = (i: number) => (zones[i]?.x1 ?? 0) - (i === 0 || twin ? kitchen : Math.min(kitchen, 0.12));
+  let x = begins(0);
+  for (const [index, part] of parts.entries()) {
+    const usual = PITCH[part.model];
+    // Published distances are kept as long as possible. Others may give way a little.
+    const pitch = part.pitch ? part.pitch * tight : (part.cabin === 'economy' ? usual * ease : usual) * tight;
+    let left = Math.ceil(part.seats / part.perRow);
+    let divided = false;
+    if (index && out.at(-1)?.zone === zone) {
+      const gap = twin ? 0.62 : 0.2;
+      if (x - gap - pitch < (zones[zone]?.x0 ?? 0)) x = -1e9;
+      else {
+        x -= gap;
+        divided = true;
+      }
+    }
+    while (left > 0) {
+      const end = zones[zone]?.x0;
+      if (end === undefined) return undefined;
+      const fit = Math.min(left, Math.floor((x - end - 0.1) / pitch));
+      if (fit > 0) {
+        out.push({ part: index, zone, rows: fit, x, pitch, divided });
+        x -= fit * pitch;
+        left -= fit;
+      }
+      if (left > 0) {
+        zone++;
+        if (!zones[zone]) return undefined;
+        x = begins(zone);
+        divided = false;
+      }
+    }
+  }
+  return out;
+}
+
+function build(index: number, name: string, plan: DeckPlan, half: number, parts: Part[], firstRow: number): Deck {
+  const { shell, floor } = plan;
   const { panel, twin } = SHELLS[shell];
-  const deck: Deck = { name, shell, floor, front, back, seats: [], sections: [], blocks: [], doors: [], free: [] };
+  const at = (behind: number) => half - behind;
+  const early = plan.from !== undefined && plan.from < (plan.doors[0] ?? 0) - 2;
+  const front = early ? at(plan.from as number) : at(plan.doors[0] ?? 0) + panel / 2;
+  // Doors are panels of the wall, so they have to match its grid.
+  const snapped = plan.doors.map((door) => front - (Math.max(0, Math.round((front - at(door)) / panel - 0.5)) + 0.5) * panel);
+  const end = plan.to === undefined ? undefined : at(plan.to);
+  const zones: { x1: number; x0: number }[] = [];
+  let top = front;
+  for (const door of snapped) {
+    if (top - (door + panel / 2) > 0.5) zones.push({ x1: top, x0: door + panel / 2 });
+    top = door - panel / 2;
+  }
+  if (end !== undefined) zones.push({ x1: top, x0: end });
+
+  const own = parts.map((part) => ({ ...part, perRow: part.across.reduce((sum, n) => sum + n, 0) - (part.middleFree ? 2 : 0) }));
+  // The first arrangement that fits, from roomy to tight.
+  const kitchens = twin ? [2.1, 1.5, 0.95, 0.6, 0.3] : [1.5, 0.95, 0.6, 0.3];
+  let rows: Rows[] | undefined;
+  let kitchen = 0;
+  search: for (const tight of [1, 0.97, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.7])
+    for (kitchen of kitchens)
+      for (const ease of tight === 1 ? [1.02, 1, 0.98, 0.96, 0.94, 0.92] : [0.96, 0.92]) {
+        rows = fillZones(zones, own, twin, kitchen, ease, tight);
+        if (rows) break search;
+      }
+  if (!rows) {
+    // The plan needs more room than the doors leave. Rows then run on behind the last door.
+    kitchen = 0.6;
+    zones.push({ x1: top, x0: top - 40 });
+    rows = fillZones(zones, own, twin, kitchen, 0.92, 0.82) ?? [];
+  }
+
+  const deck: Deck = { name, shell, floor, front, back: front, seats: [], sections: [], blocks: [], doors: snapped, free: [] };
   const edge = wallAt(shell, 0.6);
   const all = { y0: -edge + 0.12, y1: edge - 0.12 };
-
-  // Long stretches are split by doors, as evacuation rules ask for.
-  const stretches = parts.flatMap((part) => {
-    const perRow = part.across.reduce((sum, n) => sum + n, 0) - (part.middleFree ? 2 : 0);
-    const rows = Math.ceil(part.seats / perRow);
-    const pieces = twin && part.cabin === 'economy' ? Math.ceil(rows / MOST_ROWS) : 1;
-    let left = part.seats;
-    return Array.from({ length: pieces }, (_, i) => {
-      const own = Math.floor(rows / pieces) + (i < rows % pieces ? 1 : 0);
-      const seats = i === pieces - 1 ? left : Math.min(left, own * perRow);
-      left -= seats;
-      return { ...part, rows: own, seats, perRow };
-    });
-  });
-
-  // First with usual distances. What is left or missing is shared out over Economy.
-  const between = (i: number) => {
-    if (!twin) return 0.12;
-    return panel * 1.5 + (stretches[i + 1]?.cabin === 'economy' ? 1.05 : 0.95);
-  };
-  const ends = panel + 0.9 + (twin ? panel + 1.5 : panel + 0.95);
-  const need = (pitch: number) =>
-    ends + stretches.reduce((sum, s, i) => sum + s.rows * (s.cabin === 'economy' ? pitch : PITCH[s.model]) + 0.25 + (i ? between(i - 1) : 0), 0);
-  const economyRows = stretches.reduce((sum, s) => sum + (s.cabin === 'economy' ? s.rows : 0), 0);
-  const space = front - back;
-  let pitch = PITCH.economy;
-  if (economyRows) pitch = Math.max(0.71, Math.min(0.84, pitch + (space - need(pitch)) / economyRows));
-  // If even that isn't enough, everything moves a little closer together.
-  const squeeze = Math.min(1, space / need(pitch));
-
-  let x = front;
-  let lately: { y0: number; y1: number }[] = [];
-  const passage = () => {
-    // Doors are panels of the wall, so they have to match its grid.
-    const before = x;
-    x = front - Math.ceil((front - x) / panel - 0.05) * panel;
-    for (const aisle of lately) deck.free.push({ x1: before + 0.4, x0: x - 0.2, y0: aisle.y0, y1: aisle.y1 });
-    deck.doors.push(x - panel / 2);
-    deck.free.push({ x1: x, x0: x - panel, ...all, passage: true });
-    x -= panel;
-  };
-  const blocks = (kinds: Block['kind'][], columns: { y0: number; y1: number }[], deep: number, facing: 1 | -1) => {
+  const blocks = (kinds: Block['kind'][], columns: { y0: number; y1: number }[], x1: number, x0: number, facing: 1 | -1) => {
     columns.forEach(({ y0, y1 }, i) => {
       const outer = { y0: i === columns.length - 1 ? -edge - 0.1 : y0, y1: i === 0 ? edge + 0.1 : y1 };
-      deck.blocks.push({ kind: kinds[i] ?? 'lavatory', facing, x1: x, x0: x - deep, ...outer });
+      deck.blocks.push({ kind: kinds[i] ?? 'lavatory', facing, x1, x0, ...outer });
     });
   };
-
   deck.blocks.push({ kind: 'end', facing: -1, x1: front + 0.06, x0: front, y0: -edge - 0.1, y1: edge + 0.1 });
-  passage();
+  for (const door of snapped) deck.free.push({ x1: door + panel / 2, x0: door - panel / 2, ...all, passage: true });
+
   let row = firstRow;
-  stretches.forEach((stretch, i) => {
-    const { places, blocks: columns, aisles, wide } = placeAcross(shell, stretch.across, stretch.model);
+  const left = own.map(({ seats }) => seats);
+  rows.forEach((run, i) => {
+    const part = own[run.part];
+    const zone = zones[run.zone];
+    if (!part || !zone) return;
+    const { places, blocks: columns, aisles, wide } = placeAcross(shell, part.across, part.model);
+    const { pitch } = run;
     const lanes = (x1: number, x0: number) => {
       for (const aisle of aisles) deck.free.push({ x1, x0, y0: aisle.y0, y1: aisle.y1 });
     };
-    const from = x;
-    if (i === 0) {
-      blocks(twin ? ['lavatory', 'galley', 'lavatory'] : ['galley', 'lavatory'], columns, 0.9 * squeeze, 1);
-      x -= 0.9 * squeeze;
-    } else if (twin) {
-      const before = deck.sections.at(-1);
-      if (before) blocks(['divider', 'divider', 'divider'], placeAcross(shell, before.across, 'economy').blocks, 0.04, 1);
-      passage();
-      blocks(['lavatory', i % 2 ? 'galley' : 'lavatory', 'lavatory'], columns, 0.95 * squeeze, 1);
-      x -= 0.95 * squeeze;
-    } else {
-      if (stretch.cabin !== stretches[i - 1]?.cabin) blocks(['divider', 'divider'], columns, 0.04, 1);
-      x -= 0.12;
+    const starts = rows[i - 1]?.zone !== run.zone;
+    if (starts && zone.x1 - run.x > 0.25) {
+      const kinds: Block['kind'][] = twin ? ['lavatory', run.zone % 2 ? 'lavatory' : 'galley', 'lavatory'] : ['galley', 'lavatory'];
+      blocks(kinds, columns, zone.x1, run.x, 1);
     }
-    const step = (stretch.cabin === 'economy' ? pitch : PITCH[stretch.model]) * squeeze;
-    const top = x;
+    if (run.divided) {
+      blocks(['divider', 'divider', 'divider'], columns, run.x + 0.1, run.x + 0.06, 1);
+      // Aisles may shift from class to class. In front of the divider one can step across.
+      if (twin) deck.free.push({ x1: run.x + 0.6, x0: run.x + 0.11, ...all, passage: true });
+    }
+    lanes(starts ? zone.x1 + 0.01 : (rows[i - 1]?.x ?? 0) - (rows[i - 1]?.rows ?? 0) * (rows[i - 1]?.pitch ?? 0) + 0.3, run.x - run.rows * pitch - 0.05);
+    let x = run.x;
     const firstOwn = row;
-    let left = stretch.seats;
-    for (let r = 0; r < stretch.rows; r++) {
+    for (let r = 0; r < run.rows; r++) {
       if (row === 13) row++;
-      const middle = x - FRONT[stretch.model] * squeeze - 0.08;
+      const middle = x - Math.min(FRONT[part.model], pitch * 0.62) - 0.08;
       // A last row that isn't full keeps its seats at the windows.
-      const short = left < stretch.perRow;
-      const usable = places.filter((place) => !(stretch.middleFree && place.kind === 'middle'));
-      const taken = short ? new Set(fill(usable, left)) : undefined;
+      const short = (left[run.part] ?? 0) < part.perRow;
+      const usable = places.filter((place) => !(part.middleFree && place.kind === 'middle'));
+      const taken = short ? new Set(fill(usable, left[run.part] ?? 0)) : undefined;
       for (const place of places) {
-        const blocked = stretch.middleFree && place.kind === 'middle';
+        const blocked = part.middleFree && place.kind === 'middle';
         if (taken && !blocked && !taken.has(place)) continue;
         if (taken && blocked && ![...taken].some((other) => other.block === place.block)) continue;
-        if (!blocked) left--;
+        if (!blocked) left[run.part] = (left[run.part] ?? 0) - 1;
         deck.seats.push({
-          id: `${row}${place.letter}`, row, letter: place.letter, cabin: stretch.cabin, kind: place.kind,
-          deck: index, x: middle, y: place.y, wide, mirrored: place.mirrored, model: stretch.model, blocked,
+          id: `${row}${place.letter}`, row, letter: place.letter, cabin: part.cabin, kind: place.kind,
+          deck: index, x: middle, y: place.y, wide, mirrored: place.mirrored, model: part.model, blocked,
         });
       }
       row++;
-      x -= step;
+      x -= pitch;
     }
-    x -= 0.12;
-    deck.sections.push({ cabin: stretch.cabin, rows: [firstOwn, row - 1], across: stretch.across, x1: top, x0: x, ...all });
-    lanes(from + 0.01, x - 0.2);
-    lately = aisles;
+    deck.sections.push({ cabin: part.cabin, rows: [firstOwn, row - 1], across: part.across, x1: run.x, x0: x, ...all });
+    // What is left before the next door: a galley if there is room for one, or else open floor.
+    if (rows[i + 1]?.zone === run.zone) return;
+    const rest = x - 0.12 - zone.x0;
+    if (rest > 0.7 && zone.x0 > top - 39) {
+      const deep = Math.min(rest, 2.2);
+      blocks(twin ? ['lavatory', 'galley', 'lavatory'] : ['lavatory', 'galley'], columns, zone.x0 + deep, zone.x0 + 0.02, -1);
+    }
+    lanes(x + 0.05, zone.x0 > top - 39 ? zone.x0 - 0.01 : x - 0.2);
   });
-  // The last door, and the kitchen behind it.
-  passage();
-  const [y0, y1] = [-edge - 0.1, edge + 0.1];
-  deck.blocks.push({ kind: 'galley', facing: 1, x1: x, x0: x - 0.9, y0, y1 });
-  deck.back = Math.min(back, x - 0.9);
+  // Between doors with no seats left to place, there is open floor.
+  const used = new Set(rows.map(({ zone }) => zone));
+  zones.forEach(({ x1, x0 }, i) => {
+    if (!used.has(i) && x0 > top - 39) deck.free.push({ x1: x1 + 0.3, x0: x0 - 0.3, ...all, passage: true });
+  });
+  // The kitchen behind the last door, or the end of the cabin.
+  const last = rows.at(-1);
+  const until = last ? last.x - last.rows * last.pitch - 0.2 : front;
+  const back = Math.min(end ?? top, until);
+  if (end === undefined) deck.blocks.push({ kind: 'galley', facing: 1, x1: back, x0: back - 0.9, y0: -edge - 0.1, y1: edge + 0.1 });
+  deck.back = end === undefined ? back - 0.9 : back;
   return deck;
 }
 
@@ -317,20 +339,20 @@ export function layoutOf(airline: string, aircraft: string): Layout | undefined 
 function arrange(airline: string, aircraft: string): Layout | undefined {
   const plan = planOf(airline, aircraft);
   const file = modelOf(aircraft);
-  const hull = HULLS.find(([name]) => name.test(file))?.[1];
+  const hull = hullOf(file);
   if (!plan || !hull) return undefined;
-  const half = lengthOf(aircraft) / 2;
+  const half = hull.long / 2;
   const { upper } = hull;
 
   const main: Part[] = [];
   const above: Part[] = [];
-  for (const { cabin, seats, across: said } of plan.parts) {
+  for (const { cabin, seats, across: said, pitch } of plan.parts) {
     const goes = (target: Part[], shell: ShellName, count: number, given = said) => {
       if (count <= 0) return;
       const middleFree = plan.middleFree && cabin === 'business';
       const across = middleFree ? hull.economy : (given ?? usual(cabin, shell, hull.economy));
       const model = middleFree ? 'economy' : modelFor(cabin, across, SHELLS[shell].twin, airline);
-      target.push({ cabin, seats: count, across, model, middleFree });
+      target.push({ cabin, seats: count, across, model, middleFree, pitch });
     };
     if (upper?.shell === 'a380up' && (cabin === 'first' || cabin === 'business')) goes(above, upper.shell, seats);
     else if (upper?.shell === '747up' && cabin === 'business') {
@@ -342,12 +364,10 @@ function arrange(airline: string, aircraft: string): Layout | undefined {
   }
 
   const decks: Deck[] = [];
-  const long = file === '747-8i' ? 21 : (upper?.long ?? 0);
-  decks.push(build(0, upper ? 'Main deck' : 'Cabin', hull.shell, hull.floor, half - hull.nose, hull.tail - half, main, 1));
+  decks.push(build(0, upper ? 'Main deck' : 'Cabin', hull, half, main, 1));
   if (upper && above.length) {
     const last = decks[0]?.seats.at(-1)?.row ?? 0;
-    const start = half - upper.nose;
-    decks.push(build(1, upper.name, upper.shell, upper.floor, start, start - long, above, Math.ceil((last + 1) / 10) * 10 + 1));
+    decks.push(build(1, upper.name ?? 'Upper deck', upper, half, above, Math.ceil((last + 1) / 10) * 10 + 1));
   }
   return { decks, seats: decks.flatMap((deck) => deck.seats), middleFree: plan.middleFree, varies: plan.varies };
 }

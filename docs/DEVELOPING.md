@@ -28,6 +28,9 @@ The finished models and paint are in `public/aircraft`. To make them anew you ne
   `build.py`. It also has the originals of the Earth pictures and the airport tables
 - Blender 5.0, and Python with NumPy, SciPy and Pillow
 
+Before painting, run `python tools/aircraft/decals.py` once. It makes the names and emblems from `tools/aircraft/logos`
+with Microsoft Edge, and takes a minute.
+
 Two things are deliberately not on GitHub, because they aren't ours to share: the drawings of
 [Boeing](https://www.boeing.com/commercial/airports/3_view) and
 [Airbus](https://aircraft.airbus.com/en/customer-care/fleet-wide-care/airport-operations-and-aircraft-characteristics/autocad-3-view-aircraft-drawings),
